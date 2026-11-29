@@ -28,7 +28,7 @@ const CONFIG_FILE = join(CONFIG_DIR, "config.json");
 // an earlier login keeps working; new saves go to CONFIG_FILE.
 const OLD_CONFIG_FILE = join(homedir(), ".surplusminus", "config.json");
 const DEFAULT_MODEL = "gpt-4o-mini";
-const VERSION = "0.9.2"; // kept equal to package.json by a test
+const VERSION = "0.9.3"; // kept equal to package.json by a test
 // What `-m auto` means: a cheap open-weight model. Surplus exposes no
 // "official" or compliance flag on its offers, so there is nothing to filter
 // on; Surplus itself picks the cheapest healthy seller for the model.
@@ -173,7 +173,7 @@ function readConfig() {
 
 function apiKey() {
   const key = process.env.SURPLUS_API_KEY || readConfig().apiKey;
-  if (!key) fail(`No API key. Run: ${NAME} login`);
+  if (!key) fail(`No API key yet. New to Surplus: ${NAME} signup   Have a key: ${NAME} login`);
   return key;
 }
 

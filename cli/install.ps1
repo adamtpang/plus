@@ -49,4 +49,4 @@ if ((($userPath -split ';') | Where-Object { $_ })[0] -ne $dir) {
     Write-Host 'Put it first on your PATH. Open a new terminal to use it.'
   }
 }
-Write-Host "Next:  $name login"
+Write-Host "Next:  open a new terminal and type  $name"

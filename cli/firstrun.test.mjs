@@ -49,7 +49,7 @@ test("the shell installer adds plus to the PATH in the shell's own startup file,
   const rc = readFileSync(join(home, ".zshrc"), "utf8");
   assert.equal(rc.match(/\.local\/bin/g).length, 1, "added once, even after two installs");
   assert.match(rc, /export PATH="\$HOME\/\.local\/bin:\$PATH"/);
-  assert.match(first.stdout, /type plus/);
+  assert.match(first.stdout, /type +plus/);
 });
 
 test("the shell installer leaves startup files alone when asked to", { skip: !sh && "needs sh and curl" }, async () => {
