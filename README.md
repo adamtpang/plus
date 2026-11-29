@@ -52,7 +52,7 @@ plus ask "hello"
 | Command | What it does |
 |---|---|
 | `plus` | In a terminal, a home screen: your credit and savings, three tiers with today's prices, then every other command, picked with the arrow keys |
-| `plus code [low|mid|high]` | Claude Code, with plus picking the model for each request (see below) |
+| `plus code [auto|low|mid|high]` | Claude Code: Auto picks the model for each request, a tier fixes one (see below) |
 | `plus signup` | Make a new Surplus account. No browser needed |
 | `plus login` | Save an API key you already have. It is checked first |
 | `plus topup <dollars>` | Add credit by card. Opens a Stripe page, then waits for the credit |
@@ -78,23 +78,29 @@ plus ask "hello"
 
 Launchers take `--model` as their first argument, for example `plus claude --model glm-5.3` or `plus codex --model gpt-5-mini`. Before a tool starts, `plus` checks your key with Surplus and stops with a clear message if it is refused. `plus update` installs the latest version. How this compares with OpenRouter's Ori, feature by feature: [PARITY.md](PARITY.md).
 
-## Pick a tier, then code
+## Code: Auto, or one tier
 
-`plus code` (or a tier on the home screen) starts Claude Code through a small router on your machine. For every request, the router picks one of three models from the tier:
+`plus code` (or Auto on the home screen) starts Claude Code through a small router on your machine, which picks a model for every request:
 
-| Tier | Background requests | Ordinary turns | Hard turns |
-|---|---|---|---|
-| Low price | glm-5.3-flash | glm-5.3-flash | glm-5.3 |
-| Middle | glm-5.3-flash | kimi-k3 | claude-sonnet-5.5 |
-| High quality | claude-sonnet-5.5 | claude-sonnet-5.5 | claude-opus-5.5 |
+| Request | Goes to the cheaper of, at session start | Extended thinking |
+|---|---|---|
+| Easy: background work, or a short plain request early on | glm-5.3-flash, deepseek-v4.1-flash | off |
+| Ordinary | kimi-k3, glm-5.3 | as Claude Code asks |
+| Hard: two of a long context, words like debug or refactor, a tool that just failed | claude-sonnet-5.5, claude-opus-5.5 | as Claude Code asks |
 
-- **Background** means a request without tools or with a small token limit, such as a chat title.
-- **Hard** means at least two of: a very long context, words like debug, refactor or security in your last message, a tool call that just failed.
-- The low tier also turns extended thinking off.
-- The home screen shows each tier's price per 1M tokens from Surplus's public market data that moment, and how far under list price it is.
+Or fix one model for the whole session with `plus code low`, `mid` or `high`:
+
+| Tier | Model |
+|---|---|
+| Low price | glm-5.3-flash, extended thinking off |
+| Middle | kimi-k3 |
+| High quality | claude-opus-5.5 |
+
+- The home screen shows each model's price per 1M tokens from Surplus's public market data that moment, and how far under list price it is.
+- If Surplus answers 400, the router retries once without extended thinking and beta features.
 - Every pick is written to `~/.plus/route.log`, and `plus logs` shows what each request cost.
 
-These rules are simple and readable on purpose. They are a first version: they guess at difficulty from the request, and a wrong guess sends a turn to a weaker or a pricier model than it needed.
+The rules are simple and readable on purpose. They guess at difficulty from the request, and a wrong guess sends a turn to a weaker or a pricier model than it needed.
 
 ## Cheap by default, and careful with money
 

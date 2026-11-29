@@ -28,7 +28,7 @@ const CONFIG_FILE = join(CONFIG_DIR, "config.json");
 // an earlier login keeps working; new saves go to CONFIG_FILE.
 const OLD_CONFIG_FILE = join(homedir(), ".surplusminus", "config.json");
 const DEFAULT_MODEL = "gpt-4o-mini";
-const VERSION = "0.7.0"; // kept equal to package.json by a test
+const VERSION = "0.8.0"; // kept equal to package.json by a test
 // What `-m auto` means: a cheap open-weight model. Surplus exposes no
 // "official" or compliance flag on its offers, so there is nothing to filter
 // on; Surplus itself picks the cheapest healthy seller for the model.
@@ -1485,8 +1485,8 @@ async function bench(flags) {
 
 const HELP = `${NAME}: Surplus Intelligence from the terminal
 
-  ${NAME}                              in a terminal: pick a tier, then code; or any command below
-  ${NAME} code [low|mid|high]          Claude Code with plus picking the model for each request
+  ${NAME}                              in a terminal: pick Auto or a tier, then code; or any command below
+  ${NAME} code [auto|low|mid|high]     Claude Code: auto picks the model per request, a tier fixes it
   ${NAME} signup                       make a new account, no browser needed
   ${NAME} login [--key inf_...]        save an API key you already have
   ${NAME} topup <dollars>              add credit by card (10 to 2000)
@@ -1520,19 +1520,25 @@ const HELP = `${NAME}: Surplus Intelligence from the terminal
   balance, savings, price, logs and compare take --json for scripts.
 `;
 
-// ---- plus code: tiers and a router ----
-// Three tiers, each a ladder of three models. `plus code` starts Claude Code
-// pointed at a small router on this machine, which picks a model for every
-// request: the light one for background requests, the main one for ordinary
-// turns, the heavy one when a turn looks hard. Prices shown come from
-// Surplus's public market data. The rules are simple on purpose, and every
-// choice is written to ~/.plus/route.log so you can check them.
+// ---- plus code: auto, or one of three tiers ----
+// `plus code` starts Claude Code pointed at a small router on this machine.
+// In auto mode the router picks a model for every request: easy requests go
+// to a cheap model without extended thinking, ordinary ones to a mid-priced
+// model, hard ones to a frontier model. Within each level it takes the
+// cheapest healthy candidate on Surplus's market when the session starts.
+// In a manual tier, every request uses that tier's one model. The rules are
+// simple on purpose, and every pick is written to ~/.plus/route.log.
 
 export const TIERS = {
-  low: { label: "Low price", light: "glm-5.3-flash", main: "glm-5.3-flash", heavy: "glm-5.3", thinking: false },
-  mid: { label: "Middle", light: "glm-5.3-flash", main: "kimi-k3", heavy: "claude-sonnet-5.5", thinking: true },
-  high: { label: "High quality", light: "claude-sonnet-5.5", main: "claude-sonnet-5.5", heavy: "claude-opus-5.5", thinking: true },
+  low: { label: "Low price", model: "glm-5.3-flash", thinking: false },
+  mid: { label: "Middle", model: "kimi-k3", thinking: true },
+  high: { label: "High quality", model: "claude-opus-5.5", thinking: true },
 };
+export const AUTO_LEVELS = [
+  { level: "easy", candidates: ["glm-5.3-flash", "deepseek-v4.1-flash"], thinking: false },
+  { level: "ordinary", candidates: ["kimi-k3", "glm-5.3"], thinking: true },
+  { level: "hard", candidates: ["claude-sonnet-5.5", "claude-opus-5.5"], thinking: true },
+];
 const ROUTE_LOG = join(CONFIG_DIR, "route.log");
 const HARD_WORDS = /\b(debug\w*|fail(s|ing|ed|ure)?|error|bug|stack ?trace|refactor\w*|architect\w*|design|race condition|deadlock|security|vulnerab\w*|performance|optimi[sz]\w*|why)\b/i;
 
@@ -1550,36 +1556,56 @@ function lastUserText(messages = []) {
 const recentToolError = (messages = []) =>
   messages.slice(-6).some((m) => Array.isArray(m.content) && m.content.some((p) => p.type === "tool_result" && p.is_error));
 
-/** Pick the model for one request. Returns the body to send, the model and why. */
-export function routeBody(body, tierName) {
-  const tier = TIERS[tierName];
+/** How hard one request looks: easy, ordinary or hard, and why. */
+function difficulty(body) {
+  if (!body.tools?.length || (body.max_tokens ?? 0) <= 1024 || /haiku/i.test(body.model ?? "")) return ["easy", "background request"];
+  const size = JSON.stringify(body.messages ?? []).length;
+  const last = lastUserText(body.messages);
+  const signs = [];
+  if (size > 120_000) signs.push("long context");
+  if (HARD_WORDS.test(last)) signs.push("hard words");
+  if (recentToolError(body.messages)) signs.push("a tool just failed");
+  if (signs.length >= 2) return ["hard", `hard: ${signs.join(", ")}`];
+  if (!signs.length && size < 20_000 && last.length < 300) return ["easy", "short, plain request"];
+  return ["ordinary", signs.length ? `ordinary (${signs[0]})` : "ordinary turn"];
+}
+
+/** The cheapest healthy candidate at each auto level; the first candidate when no price is known. */
+export function autoPicks(prices = {}, levels = AUTO_LEVELS) {
+  return Object.fromEntries(
+    levels.map((l) => {
+      const priced = l.candidates.filter((m) => prices[m]);
+      const cost = (m) => 3 * prices[m].input + prices[m].output;
+      return [l.level, priced.length ? priced.reduce((a, b) => (cost(b) < cost(a) ? b : a)) : l.candidates[0]];
+    }),
+  );
+}
+
+/** Pick the model for one request. `mode` is "auto" or a tier name. */
+export function routeBody(body, mode, picks = autoPicks()) {
   const out = { ...body };
   let model;
   let reason;
-  const background = !body.tools?.length || (body.max_tokens ?? 0) <= 1024 || /haiku/i.test(body.model ?? "");
-  if (background) {
-    model = tier.light;
-    reason = "background request";
+  let thinking;
+  if (mode === "auto") {
+    const [level, why] = difficulty(body);
+    model = picks[level];
+    reason = why;
+    thinking = AUTO_LEVELS.find((l) => l.level === level).thinking;
   } else {
-    const signs = [];
-    if (JSON.stringify(body.messages ?? []).length > 120_000) signs.push("long context");
-    if (HARD_WORDS.test(lastUserText(body.messages))) signs.push("hard words");
-    if (recentToolError(body.messages)) signs.push("a tool just failed");
-    if (signs.length >= 2) {
-      model = tier.heavy;
-      reason = `hard: ${signs.join(", ")}`;
-    } else {
-      model = tier.main;
-      reason = signs.length ? `ordinary (${signs[0]})` : "ordinary turn";
-    }
+    const tier = TIERS[mode];
+    model = tier.model;
+    reason = `${tier.label} tier`;
+    thinking = tier.thinking;
   }
   out.model = model;
-  if (!tier.thinking) delete out.thinking;
+  if (!thinking) delete out.thinking;
   return { body: out, model, reason };
 }
 
-/** Today's best live offer for each tier's main model, from Surplus's public market data. */
+/** Today's best live offer for every model plus can use, from Surplus's public market data. */
 export async function tierPrices(base = BASE) {
+  const models = [...new Set([...Object.values(TIERS).map((t) => t.model), ...AUTO_LEVELS.flatMap((l) => l.candidates)])];
   const one = async (model) => {
     try {
       const r = await fetch(`${base}/api/markets/${encodeURIComponent(model)}`, { signal: AbortSignal.timeout(4000) });
@@ -1592,12 +1618,12 @@ export async function tierPrices(base = BASE) {
       return null;
     }
   };
-  const entries = await Promise.all(Object.entries(TIERS).map(async ([name, t]) => [name, await one(t.main)]));
+  const entries = await Promise.all(models.map(async (m) => [m, await one(m)]));
   return Object.fromEntries(entries.filter(([, v]) => v));
 }
 
 /** The router: listens on this machine, picks the model, forwards to Surplus, streams the answer back. */
-export function startRouter({ tier, key, base = BASE, logFile = ROUTE_LOG }) {
+export function startRouter({ mode, key, base = BASE, logFile = ROUTE_LOG, picks = autoPicks() }) {
   const skip = new Set(["host", "connection", "content-length", "accept-encoding", "transfer-encoding"]);
   const server = createServer(async (req, res) => {
     const chunks = [];
@@ -1610,7 +1636,7 @@ export function startRouter({ tier, key, base = BASE, logFile = ROUTE_LOG }) {
     let route = null;
     if (req.method === "POST" && req.url.startsWith("/v1/messages")) {
       try {
-        route = routeBody(JSON.parse(raw.toString("utf8")), tier);
+        route = routeBody(JSON.parse(raw.toString("utf8")), mode, picks);
       } catch {
         route = null;
       }
@@ -1636,7 +1662,7 @@ export function startRouter({ tier, key, base = BASE, logFile = ROUTE_LOG }) {
     if (route) {
       try {
         mkdirSync(dirname(logFile), { recursive: true });
-        const line = { at: new Date().toISOString(), tier, model: route.model, reason: route.reason, status: upstream instanceof Error ? 0 : upstream.status, retried };
+        const line = { at: new Date().toISOString(), mode, model: route.model, reason: route.reason, status: upstream instanceof Error ? 0 : upstream.status, retried };
         appendFileSync(logFile, JSON.stringify(line) + "\n");
       } catch {
         // the log is a convenience; never fail a request over it
@@ -1668,9 +1694,9 @@ export function startRouter({ tier, key, base = BASE, logFile = ROUTE_LOG }) {
   );
 }
 
-// Start Claude Code through the router, on one tier.
-async function code(tierName, userArgs) {
-  if (!TIERS[tierName]) fail(`Unknown tier "${tierName}". Pick low, mid or high.`);
+// Start Claude Code through the router: auto, or one tier.
+async function code(mode, userArgs) {
+  if (mode !== "auto" && !TIERS[mode]) fail(`Unknown mode "${mode}". Use auto, low, mid or high.`);
   const key = apiKey();
   const check = await fetch(`${BASE}/v1/payments/balance`, {
     headers: { authorization: `Bearer ${key}` },
@@ -1680,18 +1706,20 @@ async function code(tierName, userArgs) {
   if (check.status === 401 || check.status === 403) fail(`Surplus refused your API key (status ${check.status}). Save a working one with: ${NAME} login`);
   if (!onPath("claude")) fail(`Claude Code was not found. Install it with: ${INSTALL_HINTS.claude}`);
 
-  const t = TIERS[tierName];
-  const router = await startRouter({ tier: tierName, key });
-  console.log(`${t.label}: for each request plus picks ${[...new Set([t.light, t.main, t.heavy])].join(", ")}.`);
+  const picks = autoPicks(mode === "auto" ? await tierPrices() : {});
+  const router = await startRouter({ mode, key, picks });
+  const shown = mode === "auto" ? picks : { easy: TIERS[mode].model, ordinary: TIERS[mode].model, hard: TIERS[mode].model };
+  if (mode === "auto") console.log(`Auto: easy requests go to ${picks.easy}, ordinary ones to ${picks.ordinary}, hard ones to ${picks.hard}.`);
+  else console.log(`${TIERS[mode].label}: every request goes to ${TIERS[mode].model}.`);
   console.log(`Every pick is logged in ${ROUTE_LOG}. What each one cost: ${NAME} logs\n`);
   const env = {
     ...process.env,
     ...surplusEnv(key),
     ANTHROPIC_BASE_URL: router.url,
-    ANTHROPIC_MODEL: t.main,
-    ANTHROPIC_DEFAULT_OPUS_MODEL: t.heavy,
-    ANTHROPIC_DEFAULT_SONNET_MODEL: t.main,
-    ANTHROPIC_DEFAULT_HAIKU_MODEL: t.light,
+    ANTHROPIC_MODEL: shown.ordinary,
+    ANTHROPIC_DEFAULT_OPUS_MODEL: shown.hard,
+    ANTHROPIC_DEFAULT_SONNET_MODEL: shown.ordinary,
+    ANTHROPIC_DEFAULT_HAIKU_MODEL: shown.easy,
   };
   const windows = process.platform === "win32";
   const quote = (a) => (/[\s"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
@@ -1716,7 +1744,8 @@ async function code(tierName, userArgs) {
 export const HOME_ITEMS = [
   { command: "signup", label: "Sign up", hint: "a new Surplus account, no browser", needsKey: false, onlyWithoutKey: true },
   { command: "login", label: "Log in", hint: "save a key you already have", needsKey: false, onlyWithoutKey: true },
-  ...Object.entries(TIERS).map(([tier, t]) => ({ command: "code", tier, label: t.label, hint: "" })),
+  { command: "code", mode: "auto", label: "Auto", hint: "" },
+  ...Object.entries(TIERS).map(([mode, t]) => ({ command: "code", mode, label: t.label, hint: "" })),
   { command: "claude", label: "Claude Code", hint: "your own model choice" },
   { command: "codex", label: "Codex", hint: "on Surplus" },
   { command: "opencode", label: "OpenCode", hint: "on Surplus" },
@@ -1752,8 +1781,8 @@ export function homeKey(key, selected, count) {
 
 /** Credit and savings for the top of the screen. Never waits more than a few seconds. */
 export async function homeStatus(key, base = BASE) {
-  const [account, tiers] = await Promise.all([accountStatus(key, base), tierPrices(base)]);
-  return { ...account, tiers };
+  const [account, prices] = await Promise.all([accountStatus(key, base), tierPrices(base)]);
+  return { ...account, prices };
 }
 
 async function accountStatus(key, base) {
@@ -1791,10 +1820,17 @@ export function homeScreen({ status, items, selected, version, color }) {
 
   const hintFor = (item) => {
     if (item.command !== "code") return item.hint;
-    const t = TIERS[item.tier];
-    const p = status.tiers?.[item.tier];
-    const models = t.main === t.heavy ? t.main : `${t.main}, ${t.heavy} for hard turns`;
-    return p ? `${models}  ·  from ${usd(p.input)} in, ${usd(p.output)} out per 1M  ·  ${p.discount}% under list` : models;
+    const p = status.prices ?? {};
+    if (item.mode === "auto") {
+      const k = autoPicks(p);
+      const low = p[k.easy];
+      const high = p[k.hard];
+      const range = low && high ? `  ·  ${usd(low.input)} to ${usd(high.input)} in per 1M` : "";
+      return `plus picks per request: ${k.easy}, ${k.ordinary} or ${k.hard}${range}`;
+    }
+    const m = TIERS[item.mode].model;
+    const price = p[m] ? `${usd(p[m].input)} in, ${usd(p[m].output)} out per 1M  ·  ${p[m].discount}% under list` : "price not available";
+    return `${m} for every request  ·  ${price}`;
   };
   const width = Math.max(...items.map((i) => i.label.length));
   const lines = items.map((item, i) => {
@@ -1810,7 +1846,7 @@ export function homeScreen({ status, items, selected, version, color }) {
     `  ${red("+")} ${bold("plus")} ${dim(version)}  ${dim("unofficial CLI for Surplus Intelligence")}`,
     `  ${account}`,
     "",
-    `  ${dim("Pick a tier and start coding. plus picks the model for each request.")}`,
+    `  ${dim("Pick Auto, or one tier for the whole session. Then you are coding.")}`,
     ...lines.map((l) => `  ${l}`),
     "",
     `  ${dim("arrows or 1-9 to pick, Enter to start, q to quit")}`,
@@ -1841,7 +1877,7 @@ async function home() {
   out.write("\r\x1b[2K");
 
   const items = homeItems(status);
-  let selected = items.findIndex((i) => i.tier === "mid");
+  let selected = items.findIndex((i) => i.mode === "auto");
   if (selected < 0 || status.state !== "ok") selected = 0;
   let drawn = 0;
   const draw = () => {
@@ -1876,7 +1912,7 @@ async function home() {
   if (!chosen || chosen.command === "quit") return;
   out.write(`\n  ${color ? "\x1b[1;31m+\x1b[0m" : "+"} ${chosen.label}\n\n`);
   const c = chosen.command;
-  if (c === "code") return code(chosen.tier, []);
+  if (c === "code") return code(chosen.mode, []);
   if (LAUNCHERS.includes(c)) return run(c, []);
   if (c === "signup") return signup({});
   if (c === "login") return login({});
@@ -1904,8 +1940,8 @@ async function main() {
   if (first === "run") return run(passthrough[0], passthrough.slice(1));
   if (first === "--version" || first === "-v") return console.log(VERSION);
   if (first === "code") {
-    const [maybeTier, ...more] = passthrough;
-    return TIERS[maybeTier] ? code(maybeTier, more) : code("mid", passthrough);
+    const [mode, ...more] = passthrough;
+    return mode === "auto" || TIERS[mode] ? code(mode, more) : code("auto", passthrough);
   }
 
   const { positionals, values } = parseArgs({
