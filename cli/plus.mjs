@@ -26,7 +26,7 @@ const CONFIG_FILE = join(CONFIG_DIR, "config.json");
 // an earlier login keeps working; new saves go to CONFIG_FILE.
 const OLD_CONFIG_FILE = join(homedir(), ".surplusminus", "config.json");
 const DEFAULT_MODEL = "gpt-4o-mini";
-const VERSION = "0.5.2"; // kept equal to package.json by a test
+const VERSION = "0.5.3"; // kept equal to package.json by a test
 // What `-m auto` means: a cheap open-weight model. Surplus exposes no
 // "official" or compliance flag on its offers, so there is nothing to filter
 // on; Surplus itself picks the cheapest healthy seller for the model.
@@ -271,9 +271,12 @@ async function login(flags) {
   if (!key) {
     console.log("Paste your Surplus API key (starts with inf_). Get one at https://www.surplusintelligence.ai");
     const rl = createInterface({ input: process.stdin, output: process.stdout });
-    key = (await rl.question("key: ")).trim();
+    // If input ends without a line (a closed terminal or empty pipe), stop rather than wait.
+    const closed = new Promise((done) => rl.once("close", () => done("")));
+    key = (await Promise.race([rl.question("key: ").catch(() => ""), closed])).trim();
     rl.close();
   }
+  if (!key) fail(`No key given. Paste one that starts with inf_, or pass it: ${NAME} login --key inf_...`);
   if (!key.startsWith("inf_")) fail("That does not look like a Surplus key (they start with inf_).");
 
   // Check the key works before saving it.
@@ -462,7 +465,8 @@ export const ARENA = {
 async function models(flags = {}) {
   const rows = await Promise.all(
     Object.entries(ARENA.models).map(async ([id, score]) => {
-      const market = await api(`/api/markets/${encodeURIComponent(id)}`, undefined, undefined, 8000).catch(() => null);
+      // Market prices are public: no key needed, so this works on the first run.
+      const market = await api(`/api/markets/${encodeURIComponent(id)}`, null, undefined, 8000).catch(() => null);
       const best = (market?.offers ?? []).find((o) => o.available && o.healthy);
       const input = best ? dollars(best.price_input_per_1m) : null;
       const output = best ? dollars(best.price_output_per_1m) : null;
