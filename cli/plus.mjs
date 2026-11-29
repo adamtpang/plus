@@ -1484,7 +1484,7 @@ async function bench(flags) {
 
 const HELP = `${NAME}: Surplus Intelligence from the terminal
 
-  ${NAME}                               in a terminal: a home screen, pick with the arrow keys
+  ${NAME}                              in a terminal: a home screen, pick with the arrow keys
   ${NAME} signup                       make a new account, no browser needed
   ${NAME} login [--key inf_...]        save an API key you already have
   ${NAME} topup <dollars>              add credit by card (10 to 2000)
