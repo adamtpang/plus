@@ -124,7 +124,8 @@ test("the Windows installer adds a launcher that Git Bash can run", { skip: !pow
   });
   await new Promise((done) => files.listen(0, "127.0.0.1", done));
   try {
-    const env = { ...process.env, PLUS_BASE_URL: `http://127.0.0.1:${files.address().port}`, PLUS_INSTALL_DIR: dir, PLUS_NO_MODIFY_PATH: "1" };
+    // LOCALAPPDATA points at a temp folder too, so the installer never touches this machine's own plus.
+    const env = { ...process.env, LOCALAPPDATA: mkdtempSync(join(tmpdir(), "plus-local-")), PLUS_BASE_URL: `http://127.0.0.1:${files.address().port}`, PLUS_INSTALL_DIR: dir, PLUS_NO_MODIFY_PATH: "1" };
     await run("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "cli/install.ps1"], { env });
     assert.ok(existsSync(join(dir, "plus.cmd")));
     const shim = readFileSync(join(dir, "plus"), "utf8");
