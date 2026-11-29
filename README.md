@@ -51,6 +51,7 @@ plus ask "hello"
 
 | Command | What it does |
 |---|---|
+| `plus` | In a terminal, a home screen: your credit and savings, then Claude Code, Codex, ask, logs and the rest, picked with the arrow keys |
 | `plus signup` | Make a new Surplus account. No browser needed |
 | `plus login` | Save an API key you already have. It is checked first |
 | `plus topup <dollars>` | Add credit by card. Opens a Stripe page, then waits for the credit |
@@ -224,7 +225,7 @@ A Surplus account is a wallet. `plus signup` makes a new private key on your mac
 ## Honest limits
 
 - **Secrets are stored as plain text** in `~/.plus/config.json`: your API key, and the wallet's private key if you used `plus signup`. Back that file up and keep it private. See `SECURITY.md`.
-- **Sign-up has been tested against a stand-in server and against Surplus up to the last step.** No real account has been made with it yet.
+- **Sign-up was run for real on 29 November 2026** (Windows): it made a new Surplus account, and its key worked. A new account starts with no credit, and a card top-up starts at $10.
 - **The four named launchers were each run for real on Surplus** on 24 November 2026 (Windows): Claude Code, Codex, aider and OpenCode each started and got an answer from a Surplus model. Other tools through `plus run` depend on how each one reads its settings.
 - **The seller on the receipt is looked up afterwards** in your request log, which trails by a second or two. If it is not there within about three seconds, the receipt leaves it out.
 - **The signing code is hand-written.** It is fine for signing one login on your own machine. It makes no attempt to run in constant time, so do not reuse it on a server.

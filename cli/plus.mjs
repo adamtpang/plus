@@ -12,7 +12,8 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { emitKeypressEvents } from "node:readline";
 import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -26,7 +27,7 @@ const CONFIG_FILE = join(CONFIG_DIR, "config.json");
 // an earlier login keeps working; new saves go to CONFIG_FILE.
 const OLD_CONFIG_FILE = join(homedir(), ".surplusminus", "config.json");
 const DEFAULT_MODEL = "gpt-4o-mini";
-const VERSION = "0.5.3"; // kept equal to package.json by a test
+const VERSION = "0.6.0"; // kept equal to package.json by a test
 // What `-m auto` means: a cheap open-weight model. Surplus exposes no
 // "official" or compliance flag on its offers, so there is nothing to filter
 // on; Surplus itself picks the cheapest healthy seller for the model.
@@ -823,6 +824,10 @@ async function doctor() {
   const node = Number(process.versions.node.split(".")[0]);
   check(node >= 18, `Node ${process.versions.node}${node >= 18 ? "" : " is too old, 18 or newer is needed"}`);
 
+  const windows = process.platform === "win32";
+  const older = shadowingPlus((process.env.PATH ?? "").split(windows ? ";" : ":"), dirname(realpathSync(process.argv[1])), windows ? (process.env.PATHEXT ?? ".EXE;.CMD").split(";").concat("") : [""]);
+  if (older) check(false, `An older plus comes first on your PATH, in ${older}. Typing plus runs that one. Remove that folder from your PATH.`);
+
   const key = process.env.SURPLUS_API_KEY || readConfig().apiKey;
   check(!!key, key ? "API key found" : `No API key. Run: ${NAME} login   or   ${NAME} signup`);
   if (key) {
@@ -1479,6 +1484,7 @@ async function bench(flags) {
 
 const HELP = `${NAME}: Surplus Intelligence from the terminal
 
+  ${NAME}                               in a terminal: a home screen, pick with the arrow keys
   ${NAME} signup                       make a new account, no browser needed
   ${NAME} login [--key inf_...]        save an API key you already have
   ${NAME} topup <dollars>              add credit by card (10 to 2000)
@@ -1511,6 +1517,178 @@ const HELP = `${NAME}: Surplus Intelligence from the terminal
 
   balance, savings, price, logs and compare take --json for scripts.
 `;
+
+// ---- home screen ----
+// A bare `plus` in a terminal opens this, the way a bare `ori` does: the
+// account at the top, then a list to pick from with the arrow keys and Enter.
+// Outside a terminal (a script, a pipe) a bare `plus` prints the help instead.
+
+export const HOME_ITEMS = [
+  { command: "signup", label: "Sign up", hint: "a new Surplus account, no browser", needsKey: false, onlyWithoutKey: true },
+  { command: "login", label: "Log in", hint: "save a key you already have", needsKey: false, onlyWithoutKey: true },
+  { command: "claude", label: "Claude Code", hint: "start it on Surplus" },
+  { command: "codex", label: "Codex", hint: "start it on Surplus" },
+  { command: "opencode", label: "OpenCode", hint: "start it on Surplus" },
+  { command: "aider", label: "aider", hint: "start it on Surplus" },
+  { command: "ask", label: "Ask a question", hint: "an answer, then its receipt" },
+  { command: "logs", label: "Recent requests", hint: "what each one cost against list price" },
+  { command: "savings", label: "Savings", hint: "what you saved, model by model" },
+  { command: "models", label: "Models and prices", hint: "live price next to a quality score", needsKey: false },
+  { command: "doctor", label: "Doctor", hint: "check the setup", needsKey: false },
+  { command: "help", label: "All commands", hint: "the full list", needsKey: false },
+  { command: "quit", label: "Quit", hint: "", needsKey: false },
+];
+
+/** The list for this account: sign up and log in first when there is no working key. */
+export function homeItems(status) {
+  const keyed = status.state === "ok" || status.state === "offline";
+  return HOME_ITEMS.filter((item) => (keyed ? !item.onlyWithoutKey : true));
+}
+
+/** One key press. Returns the new selection, and whether to choose or quit. */
+export function homeKey(key, selected, count) {
+  const name = key.name;
+  if ((key.ctrl && name === "c") || name === "q" || name === "escape") return { selected, quit: true };
+  if (name === "down" || name === "j" || name === "tab") return { selected: (selected + 1) % count };
+  if (name === "up" || name === "k") return { selected: (selected - 1 + count) % count };
+  if (name === "home") return { selected: 0 };
+  if (name === "end") return { selected: count - 1 };
+  if (name === "return" || name === "enter" || name === "space") return { selected, choose: true };
+  const digit = Number(key.sequence);
+  if (Number.isInteger(digit) && digit >= 1 && digit <= Math.min(9, count)) return { selected: digit - 1, choose: true };
+  return { selected };
+}
+
+/** Credit and savings for the top of the screen. Never waits more than a few seconds. */
+export async function homeStatus(key, base = BASE) {
+  if (!key) return { state: "no-key" };
+  const get = (path) =>
+    fetch(base + path, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(4000) });
+  try {
+    const [bal, saved] = await Promise.all([get("/v1/payments/balance"), get("/v1/buyer/savings?period=all_time")]);
+    if (bal.status === 401 || bal.status === 403) return { state: "refused" };
+    if (!bal.ok) return { state: "offline" };
+    const credit = dollars((await bal.json()).credit_balance_usdc);
+    const s = saved.ok ? ((await saved.json()).summary ?? {}) : {};
+    return { state: "ok", credit, saved: dollars(s.total_saved_usdc), savedPct: Math.round(s.savings_pct ?? 0), requests: s.request_count ?? 0 };
+  } catch {
+    return { state: "offline" };
+  }
+}
+
+/** The screen as text. `color` adds plus red and dim greys. */
+export function homeScreen({ status, items, selected, version, color }) {
+  const paint = (code, s) => (color ? `\x1b[${code}m${s}\x1b[0m` : s);
+  const red = (s) => paint("1;31", s);
+  const dim = (s) => paint("2", s);
+  const bold = (s) => paint("1", s);
+  const green = (s) => paint("32", s);
+
+  const account = {
+    ok: () =>
+      `credit ${bold(usd(status.credit))}  ${dim("·")}  ${green(`saved ${usd(status.saved)} (${status.savedPct}%)`)}  ${dim(`over ${status.requests} requests`)}` +
+      (status.credit > 0 ? "" : `  ${dim(`add credit: ${NAME} topup 10`)}`),
+    "no-key": () => `no key yet: sign up, or log in with a key you have`,
+    refused: () => `your key was refused by Surplus: log in with a working one`,
+    offline: () => `could not reach Surplus just now: launching still works`,
+  }[status.state]();
+
+  const width = Math.max(...items.map((i) => i.label.length));
+  const lines = items.map((item, i) => {
+    const on = i === selected;
+    const number = i < 9 ? String(i + 1) : " ";
+    const label = item.label.padEnd(width);
+    const row = `${on ? red(">") : " "} ${dim(number)}  ${on ? bold(label) : label}  ${dim(item.hint)}`;
+    return row.trimEnd();
+  });
+
+  return [
+    "",
+    `  ${red("+")} ${bold("plus")} ${dim(version)}  ${dim("unofficial CLI for Surplus Intelligence")}`,
+    `  ${account}`,
+    "",
+    ...lines.map((l) => `  ${l}`),
+    "",
+    `  ${dim("arrows or 1-9 to pick, Enter to start, q to quit")}`,
+    "",
+  ].join("\n");
+}
+
+// Is an older plus earlier on the PATH than the one running? Returns that
+// folder. Only asked when the running copy is itself on the PATH, so a copy
+// run straight from a checkout is never flagged.
+export function shadowingPlus(dirs, here, endings) {
+  const own = resolve(here).toLowerCase();
+  let first = null;
+  for (const dir of dirs) {
+    if (!dir) continue;
+    if (resolve(dir).toLowerCase() === own) return first;
+    if (!first && endings.some((end) => existsSync(join(dir, `plus${end}`)))) first = dir;
+  }
+  return null;
+}
+
+async function home() {
+  const key = process.env.SURPLUS_API_KEY || readConfig().apiKey;
+  const color = !process.env.NO_COLOR;
+  const out = process.stdout;
+  out.write(color ? "\x1b[2m  checking your account...\x1b[0m" : "  checking your account...");
+  const status = await homeStatus(key);
+  out.write("\r\x1b[2K");
+
+  const items = homeItems(status);
+  let selected = items.findIndex((i) => i.command === "claude");
+  if (selected < 0 || status.state !== "ok") selected = 0;
+  let drawn = 0;
+  const draw = () => {
+    if (drawn) out.write(`\x1b[${drawn}A\x1b[0J`);
+    const screen = homeScreen({ status, items, selected, version: VERSION, color });
+    out.write(screen);
+    drawn = screen.split("\n").length - 1;
+  };
+
+  const chosen = await new Promise((done) => {
+    emitKeypressEvents(process.stdin);
+    process.stdin.setRawMode(true);
+    out.write("\x1b[?25l"); // hide the cursor while picking
+    const finish = (item) => {
+      process.stdin.off("keypress", onKey);
+      process.stdin.setRawMode(false);
+      process.stdin.pause();
+      out.write("\x1b[?25h");
+      done(item);
+    };
+    const onKey = (_text, key = {}) => {
+      const next = homeKey(key, selected, items.length);
+      selected = next.selected;
+      if (next.quit) return finish(null);
+      if (next.choose) return finish(items[selected]);
+      draw();
+    };
+    process.stdin.on("keypress", onKey);
+    draw();
+  });
+
+  if (!chosen || chosen.command === "quit") return;
+  out.write(`\n  ${color ? "\x1b[1;31m+\x1b[0m" : "+"} ${chosen.label}\n\n`);
+  const c = chosen.command;
+  if (LAUNCHERS.includes(c)) return run(c, []);
+  if (c === "signup") return signup({});
+  if (c === "login") return login({});
+  if (c === "logs") return logs({});
+  if (c === "savings") return savings({});
+  if (c === "models") return models({});
+  if (c === "doctor") return doctor();
+  if (c === "help") return console.log(HELP);
+  if (c === "ask") {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    const closed = new Promise((done) => rl.once("close", () => done("")));
+    const question = (await Promise.race([rl.question("Your question: ").catch(() => ""), closed])).trim();
+    rl.close();
+    if (!question) return console.log("No question, nothing sent.");
+    return ask(question, { model: "auto" });
+  }
+}
 
 async function main() {
   // The launchers pass every later argument through, so they skip our own
@@ -1547,6 +1725,7 @@ async function main() {
   });
   const [command, ...rest] = positionals;
   if (values.help && command === "bench") return bench(values);
+  if (!command && !values.help && process.stdin.isTTY && process.stdout.isTTY) return home();
   if (values.help || !command) return console.log(HELP);
   if (command === "signup") return signup(values);
   if (command === "login") return login(values);

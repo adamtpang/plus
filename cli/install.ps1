@@ -23,17 +23,21 @@ New-Item -ItemType Directory -Force $dir | Out-Null
 Invoke-WebRequest "$base/plus.mjs" -OutFile (Join-Path $dir "$name.mjs") -UseBasicParsing
 Invoke-WebRequest "$base/wallet.mjs" -OutFile (Join-Path $dir 'wallet.mjs') -UseBasicParsing
 
-# The launcher: a two-line script so the name works as a command.
+# The launchers: a two-line script so the name works as a command in
+# PowerShell and cmd, and a shell script with plain line endings for Git Bash.
 Set-Content -Path (Join-Path $dir "$name.cmd") -Value "@echo off`r`nnode `"%~dp0$name.mjs`" %*" -Encoding ascii
+[IO.File]::WriteAllText((Join-Path $dir $name), "#!/bin/sh`nexec node `"`$(dirname `"`$0`")/$name.mjs`" `"`$@`"`n")
 
 Write-Host "Installed $name to $dir"
+# Put this folder first on the user PATH, so an older plus elsewhere does not win.
 $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-if (($userPath -split ';') -notcontains $dir) {
+$others = @($userPath -split ';' | Where-Object { $_ -and $_ -ne $dir })
+if ((($userPath -split ';') | Where-Object { $_ })[0] -ne $dir) {
   if ($env:PLUS_NO_MODIFY_PATH) {
-    Write-Host "Add it to your PATH: $dir"
+    Write-Host "Add it to the front of your PATH: $dir"
   } else {
-    [Environment]::SetEnvironmentVariable('Path', "$userPath;$dir", 'User')
-    Write-Host 'Added to your PATH. Open a new terminal to use it.'
+    [Environment]::SetEnvironmentVariable('Path', "$dir;$($others -join ';')", 'User')
+    Write-Host 'Put it first on your PATH. Open a new terminal to use it.'
   }
 }
 Write-Host "Next:  $name login"
