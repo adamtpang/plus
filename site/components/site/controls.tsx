@@ -21,7 +21,7 @@ export function ThemeToggle() {
     }
 
     return (
-        <Button variant="ghost" size="icon" className="size-9 rounded-none" aria-label="Switch between light and dark" onClick={flip}>
+        <Button variant="ghost" size="icon" className="relative size-9 rounded-none after:absolute after:-inset-1 after:content-['']" aria-label="Switch between light and dark" onClick={flip}>
             {dark ? <Sun /> : <Moon />}
         </Button>
     )
@@ -40,7 +40,7 @@ export function GitHubStars() {
     }, [])
 
     return (
-        <Button asChild variant="outline" size="sm" className="rounded-none">
+        <Button asChild variant="outline" size="sm" className="relative rounded-none after:absolute after:-inset-1.5 after:content-['']">
             <a href="https://github.com/adamtpang/plus">
                 <Star aria-hidden />
                 GitHub
@@ -71,7 +71,7 @@ export function InstallBox() {
         } catch {
             setState('failed')
         }
-        setTimeout(() => setState('idle'), 1600)
+        setTimeout(() => setState('idle'), 1500)
     }
 
     return (
@@ -90,7 +90,7 @@ export function InstallBox() {
                         aria-selected={os === key}
                         onClick={() => setOs(key)}
                         className={cn(
-                            'cursor-pointer px-4 py-2.5 font-medium transition-[color,background-color] duration-150 active:bg-white/15',
+                            'cursor-pointer px-4 py-3 font-medium transition-[color,background-color] duration-150 active:bg-white/15',
                             os === key ? 'bg-white/10 text-code-fg' : 'text-code-muted hover:bg-white/5 hover:text-code-fg',
                         )}
                     >
@@ -106,12 +106,28 @@ export function InstallBox() {
                 <button
                     type="button"
                     onClick={copy}
-                    className="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 bg-red px-3 text-sm font-semibold text-red-ink transition-[background-color,transform] duration-100 hover:bg-red-deep active:translate-y-px"
+                    className="relative flex h-9 shrink-0 cursor-pointer items-center gap-1.5 bg-red px-3 text-sm font-semibold text-red-ink hover:bg-red-deep after:absolute after:-inset-1 after:content-['']"
                 >
-                    {state === 'copied' ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
-                    {state === 'copied' ? 'Copied' : state === 'failed' ? 'Select it' : 'Copy'}
+                    <span key={state} className="swap flex items-center gap-1.5">
+                        {state === 'copied' ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+                        {state === 'copied' ? 'Copied' : state === 'failed' ? 'Select it' : 'Copy'}
+                    </span>
                 </button>
             </div>
         </div>
     )
+}
+
+/** Marks the page as scrolled, so the header can show its edge. */
+export function ScrollEdge() {
+    useEffect(() => {
+        const update = () => {
+            if (window.scrollY > 4) document.documentElement.dataset.scrolled = ''
+            else delete document.documentElement.dataset.scrolled
+        }
+        update()
+        window.addEventListener('scroll', update, { passive: true })
+        return () => window.removeEventListener('scroll', update)
+    }, [])
+    return null
 }

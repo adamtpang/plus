@@ -108,6 +108,12 @@
 }
 
 @theme inline {
+  /* Motion: strong curves instead of the built-in ones. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --default-transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  --default-transition-duration: 150ms;
+
   --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
 
@@ -192,6 +198,26 @@
   ::selection {
     background: color-mix(in oklab, var(--red) 30%, transparent);
   }
+  /* Press feedback on everything pressable: on press, not on release. */
+  button:not(:disabled),
+  [data-press] {
+    transition-property: color, background-color, border-color, text-decoration-color, box-shadow, transform, opacity;
+    transition-duration: 150ms, 150ms, 150ms, 150ms, 150ms, 120ms, 150ms;
+    transition-timing-function: var(--ease-out);
+  }
+  button:not(:disabled):active,
+  [data-press]:active {
+    transform: scale(0.97);
+  }
+
+  /* The header gets a soft edge only once the page has scrolled. */
+  .site-header {
+    transition: box-shadow 150ms var(--ease-out);
+  }
+  html[data-scrolled] .site-header {
+    box-shadow: 0 1px 0 var(--border), 0 8px 24px -16px rgb(0 0 0 / 0.25);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     html {
       scroll-behavior: auto;
@@ -199,8 +225,74 @@
     *,
     *::before,
     *::after {
-      transition: none !important;
+      transition-duration: 0s !important;
       animation: none !important;
     }
+    /* Entrances become a short cross-fade; the receipt shows complete at once. */
+    .rise {
+      animation: fade-in 150ms linear both !important;
+    }
+  }
+}
+
+/* ---------- entrances ---------- */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes print-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes tint-in {
+  from {
+    background-color: transparent;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes swap-in {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+/* Hero: line one, line two, the lead, the install box, 60ms apart. */
+.rise {
+  animation: rise-in 360ms var(--ease-out) both;
+  animation-delay: var(--delay, 0ms);
+}
+/* The receipt prints, line by line, once per page load. */
+.print {
+  display: block;
+  animation: print-in 260ms var(--ease-out) both;
+  animation-delay: var(--delay, 0ms);
+}
+.print-save {
+  animation: tint-in 320ms var(--ease-out) both;
+  animation-delay: var(--delay, 0ms);
+}
+.swap {
+  animation: swap-in 150ms var(--ease-out) both;
+}
+/* Bench bars grow from the baseline the first time the chart is seen. */
+.grow {
+  transform-origin: bottom;
+  transform: scaleY(0);
+  transition: transform 500ms var(--ease-out), opacity 150ms var(--ease-out);
+}
+.grown .grow {
+  transform: scaleY(1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .grow {
+    transform: none !important;
   }
 }

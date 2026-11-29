@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Button as BareButton } from '@ui-sdk/react/button'
 import { ChartColumn, Grid2x2 } from 'lucide-react'
 
@@ -25,6 +25,21 @@ export function BenchChart({ className }: { className?: string }) {
     const [hover, setHover] = useState<number | null>(null)
     const [pinned, setPinned] = useState(0)
     const [view, setView] = useState<'chart' | 'table'>('chart')
+    // The bars grow once, the first time the chart comes into view.
+    const plot = useRef<HTMLDivElement>(null)
+    const [grown, setGrown] = useState(false)
+    useEffect(() => {
+        const el = plot.current
+        if (!el || grown) return
+        const seen = new IntersectionObserver((entries) => {
+            if (entries.some((e) => e.isIntersecting)) {
+                setGrown(true)
+                seen.disconnect()
+            }
+        }, { threshold: 0.3 })
+        seen.observe(el)
+        return () => seen.disconnect()
+    }, [grown, view])
     const headingId = useId()
 
     const active = hover ?? pinned
@@ -141,7 +156,7 @@ export function BenchChart({ className }: { className?: string }) {
                                     {ticks.map((v) => (
                                         <div key={v} aria-hidden="true" className="absolute inset-x-0 border-t border-border/60" style={{ top: `${100 - v}%` }} />
                                     ))}
-                                    <div className="absolute inset-0 flex">
+                                    <div ref={plot} className={cn('absolute inset-0 flex', grown && 'grown')}>
                                         {rows.map((r, i) => {
                                             const on = i === active
                                             const max = priciest(r)
@@ -159,8 +174,8 @@ export function BenchChart({ className }: { className?: string }) {
                                                         return (
                                                             <div
                                                                 key={router.key}
-                                                                className={cn('w-full max-w-4 rounded-[4px] transition-opacity duration-150', swatch(router.key, r), on ? 'opacity-100' : 'opacity-45')}
-                                                                style={{ height: `${Math.max(1.2, (v / max) * 100)}%` }}
+                                                                className={cn('grow w-full max-w-4 rounded-[4px]', swatch(router.key, r), on ? 'opacity-100' : 'opacity-45')}
+                                                                style={{ height: `${Math.max(1.2, (v / max) * 100)}%`, transitionDelay: grown ? `${(i * 3 + routers.indexOf(router)) * 30}ms, 0ms` : undefined }}
                                                             />
                                                         )
                                                     })}

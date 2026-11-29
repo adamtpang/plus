@@ -4,7 +4,7 @@ import { Button } from "@/components/panelo-ui/ui/button";
 import { BenchChart } from "@/components/panelo-ui/blocks/charts/bench-chart";
 import { tools } from "@/components/panelo-ui/blocks/elements/one/data";
 import { commandGroups } from "@/components/panelo-ui/blocks/elements/two/data";
-import { GitHubStars, InstallBox, ThemeToggle } from "@/components/site/controls";
+import { GitHubStars, InstallBox, ScrollEdge, ThemeToggle } from "@/components/site/controls";
 
 /* The page: a dark hero with the receipt in view, then one section per command,
    laid out title-left, content-right, in plain greys with plus red as the only accent. */
@@ -107,27 +107,37 @@ function Section({ id, label, title, text, band, children }: { id: string; label
 }
 
 function Receipt() {
+  // A real plus code session (29 November 2026). On first load the lines print
+  // one after another, a little unevenly, and the saving lands last.
+  const delays = [120, 190, 250, 320, 370, 440, 520, 590];
+  const line = (i: number) => ({ className: "print", style: { "--delay": `${delays[i]}ms` } as React.CSSProperties });
   return (
-    <figure aria-label="Example: a plus code session, with its receipt" className="overflow-hidden bg-code text-code-fg ring-1 ring-white/15">
+    <figure aria-label="Example: a plus code session, with its receipt" className="rise overflow-hidden bg-code text-code-fg ring-1 ring-white/15" style={{ "--delay": "60ms" } as React.CSSProperties}>
       <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
         <span className="size-2.5 bg-white/20" />
         <span className="size-2.5 bg-white/20" />
         <span className="size-2.5 bg-white/20" />
         <span className="ml-2 font-mono text-xs text-code-muted">plus code</span>
       </div>
-      <pre className="overflow-x-auto p-5 font-mono text-[13px] leading-6 whitespace-pre-wrap sm:text-[13px]">
-        <span className="text-red">plus</span> <span className="text-code-muted">&gt;</span> Add a subtract function to add.js and a test for it, then run the tests.{"\n"}
-        <span className="text-code-muted">
-          {"  "}· read_file add.js{"\n"}
-          {"  "}· edit_file add.js{"\n"}
-          {"  "}· edit_file add.test.js{"\n"}
-          {"  "}· run_command node --test{"\n"}
+      <div className="overflow-x-auto p-5 font-mono text-[13px] leading-6 whitespace-pre-wrap">
+        <span {...line(0)}>
+          <span className="text-red">plus</span> <span className="text-code-muted">&gt;</span> Add a subtract function to add.js and a test for it, then run the tests.
         </span>
-        <span className="text-red">{"  "}?</span> run <span className="font-semibold">node --test</span> <span className="text-code-muted">[y]es / [n]o / [a]lways</span> y{"\n"}
-        Added subtract to add.js and a test for it. All 4 tests pass.{"\n"}
-        <span className="text-code-muted">{"  "}· glm-5.3-flash x5 · 5 steps · 4,700 tokens · cost $0.000084 · list $0.00064,</span>{" "}
-        <span className="bg-[rgb(12_132_75/0.28)] px-1 font-semibold text-[oklch(0.86_0.15_152)]">saved 87%</span>
-      </pre>
+        <span {...line(1)} className="print text-code-muted">{"  "}· read_file add.js</span>
+        <span {...line(2)} className="print text-code-muted">{"  "}· edit_file add.js</span>
+        <span {...line(3)} className="print text-code-muted">{"  "}· edit_file add.test.js</span>
+        <span {...line(4)} className="print text-code-muted">{"  "}· run_command node --test</span>
+        <span {...line(5)}>
+          <span className="text-red">{"  "}?</span> run <span className="font-semibold">node --test</span> <span className="text-code-muted">[y]es / [n]o / [a]lways</span> y
+        </span>
+        <span {...line(6)}>Added subtract to add.js and a test for it. All 4 tests pass.</span>
+        <span {...line(7)}>
+          <span className="text-code-muted">{"  "}· glm-5.3-flash x5 · 5 steps · 4,700 tokens · cost $0.000084 · list $0.00064,</span>{" "}
+          <span className="print-save bg-[rgb(12_132_75/0.28)] px-1 font-semibold text-[oklch(0.86_0.15_152)]" style={{ "--delay": "780ms" } as React.CSSProperties}>
+            saved 87%
+          </span>
+        </span>
+      </div>
     </figure>
   );
 }
@@ -135,9 +145,10 @@ function Receipt() {
 export default function Home() {
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur-md">
+      <header className="site-header sticky top-0 z-30 bg-background/90 backdrop-blur-md">
+        <ScrollEdge />
         <nav className="mx-auto flex h-14 w-full max-w-6xl items-center gap-4 px-4 sm:px-6">
-          <a href="#top" className="group flex items-center gap-2.5 text-lg font-semibold tracking-tight" aria-label="plus, home">
+          <a href="#top" data-press className="group -mx-2 flex h-11 items-center gap-2.5 px-2 text-lg font-semibold tracking-tight" aria-label="plus, home">
             <span className="grid size-7 place-items-center rounded-md bg-red text-red-ink transition-[background-color,transform] duration-150 group-hover:bg-red-deep group-active:scale-95">
               <Plus className="size-4" strokeWidth={3.25} aria-hidden />
             </span>
@@ -152,7 +163,7 @@ export default function Home() {
               ["#commands", "commands"],
               ["#limits", "limits"],
             ].map(([href, label]) => (
-              <a key={href} href={href} className="px-3 py-2 transition-[color] duration-150 hover:text-foreground">
+              <a key={href} href={href} className="flex h-11 items-center px-3 transition-[color] duration-150 hover:text-foreground">
                 {label}
               </a>
             ))}
@@ -171,17 +182,19 @@ export default function Home() {
             <div className="flex min-w-0 flex-col gap-6">
               <p className="w-fit border border-white/20 px-2.5 py-1 text-xs font-semibold tracking-[0.25em] text-hero-fg uppercase">Unofficial · open source · MIT</p>
               <h1 className="text-[clamp(2.6rem,6.6vw,4rem)] leading-[0.95] font-medium tracking-[-0.055em]">
-                <span className="block xl:whitespace-nowrap">Run your agent on Surplus.</span>
-                <span className="block text-red">See what it cost.</span>
+                <span className="rise block text-balance">Run your agent on Surplus.</span>
+                <span className="rise block text-red" style={{ "--delay": "60ms" } as React.CSSProperties}>See what it cost.</span>
               </h1>
-              <p className="max-w-[33em] text-[17px] leading-relaxed text-hero-body">
+              <p className="rise max-w-[33em] text-[17px] leading-relaxed text-hero-body" style={{ "--delay": "120ms" } as React.CSSProperties}>
                 <strong className="font-semibold text-hero-fg">plus</strong> is a coding agent for your terminal that runs on{" "}
                 <a href="https://www.surplusintelligence.ai" className="text-hero-fg underline decoration-hero-faint underline-offset-4 transition-[text-decoration-color] duration-150 hover:decoration-red">
                   Surplus Intelligence
                 </a>
                 , a marketplace for spare AI capacity. Type <code className="font-mono text-[0.9em] text-hero-fg">plus</code>, pick Auto or a tier, and code. Every turn ends with a receipt: what you paid, and what list price would have been.
               </p>
-              <InstallBox />
+              <div className="rise" style={{ "--delay": "180ms" } as React.CSSProperties}>
+                <InstallBox />
+              </div>
               <p className="text-sm text-hero-faint">
                 Needs Node 18 or newer. It installs two small files you can{" "}
                 <a href="https://github.com/adamtpang/plus/tree/main/cli" className="text-hero-fg underline decoration-hero-faint underline-offset-4 transition-[text-decoration-color] duration-150 hover:decoration-red">
@@ -339,7 +352,7 @@ export default function Home() {
 
         <section className="on-dark bg-red text-red-ink">
           <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-16 sm:px-6 sm:py-20">
-            <h2 className="text-[clamp(2.3rem,6vw,4.2rem)] leading-[0.95] font-bold tracking-[-0.04em] text-balance">Read it, run it, change it.</h2>
+            <h2 className="text-[clamp(2.3rem,6vw,4.2rem)] leading-[0.95] font-medium tracking-[-0.045em] text-balance">Read it, run it, change it.</h2>
             <p className="max-w-[40em] text-lg leading-relaxed text-red-ink/90">
               MIT licence. The idea of a one-line installer and of launching other tools is borrowed from OpenRouter&apos;s Ori; none of its code is used. A feature-by-feature comparison is in the repository.
             </p>
