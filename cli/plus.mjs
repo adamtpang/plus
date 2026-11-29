@@ -10,7 +10,8 @@
 
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { emitKeypressEvents } from "node:readline";
@@ -27,7 +28,7 @@ const CONFIG_FILE = join(CONFIG_DIR, "config.json");
 // an earlier login keeps working; new saves go to CONFIG_FILE.
 const OLD_CONFIG_FILE = join(homedir(), ".surplusminus", "config.json");
 const DEFAULT_MODEL = "gpt-4o-mini";
-const VERSION = "0.6.0"; // kept equal to package.json by a test
+const VERSION = "0.7.0"; // kept equal to package.json by a test
 // What `-m auto` means: a cheap open-weight model. Surplus exposes no
 // "official" or compliance flag on its offers, so there is nothing to filter
 // on; Surplus itself picks the cheapest healthy seller for the model.
@@ -1484,7 +1485,8 @@ async function bench(flags) {
 
 const HELP = `${NAME}: Surplus Intelligence from the terminal
 
-  ${NAME}                              in a terminal: a home screen, pick with the arrow keys
+  ${NAME}                              in a terminal: pick a tier, then code; or any command below
+  ${NAME} code [low|mid|high]          Claude Code with plus picking the model for each request
   ${NAME} signup                       make a new account, no browser needed
   ${NAME} login [--key inf_...]        save an API key you already have
   ${NAME} topup <dollars>              add credit by card (10 to 2000)
@@ -1518,6 +1520,194 @@ const HELP = `${NAME}: Surplus Intelligence from the terminal
   balance, savings, price, logs and compare take --json for scripts.
 `;
 
+// ---- plus code: tiers and a router ----
+// Three tiers, each a ladder of three models. `plus code` starts Claude Code
+// pointed at a small router on this machine, which picks a model for every
+// request: the light one for background requests, the main one for ordinary
+// turns, the heavy one when a turn looks hard. Prices shown come from
+// Surplus's public market data. The rules are simple on purpose, and every
+// choice is written to ~/.plus/route.log so you can check them.
+
+export const TIERS = {
+  low: { label: "Low price", light: "glm-5.3-flash", main: "glm-5.3-flash", heavy: "glm-5.3", thinking: false },
+  mid: { label: "Middle", light: "glm-5.3-flash", main: "kimi-k3", heavy: "claude-sonnet-5.5", thinking: true },
+  high: { label: "High quality", light: "claude-sonnet-5.5", main: "claude-sonnet-5.5", heavy: "claude-opus-5.5", thinking: true },
+};
+const ROUTE_LOG = join(CONFIG_DIR, "route.log");
+const HARD_WORDS = /\b(debug\w*|fail(s|ing|ed|ure)?|error|bug|stack ?trace|refactor\w*|architect\w*|design|race condition|deadlock|security|vulnerab\w*|performance|optimi[sz]\w*|why)\b/i;
+
+function lastUserText(messages = []) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.role !== "user") continue;
+    if (typeof m.content === "string") return m.content;
+    const text = (m.content ?? []).filter((p) => p.type === "text").map((p) => p.text).join(" ");
+    if (text) return text;
+  }
+  return "";
+}
+
+const recentToolError = (messages = []) =>
+  messages.slice(-6).some((m) => Array.isArray(m.content) && m.content.some((p) => p.type === "tool_result" && p.is_error));
+
+/** Pick the model for one request. Returns the body to send, the model and why. */
+export function routeBody(body, tierName) {
+  const tier = TIERS[tierName];
+  const out = { ...body };
+  let model;
+  let reason;
+  const background = !body.tools?.length || (body.max_tokens ?? 0) <= 1024 || /haiku/i.test(body.model ?? "");
+  if (background) {
+    model = tier.light;
+    reason = "background request";
+  } else {
+    const signs = [];
+    if (JSON.stringify(body.messages ?? []).length > 120_000) signs.push("long context");
+    if (HARD_WORDS.test(lastUserText(body.messages))) signs.push("hard words");
+    if (recentToolError(body.messages)) signs.push("a tool just failed");
+    if (signs.length >= 2) {
+      model = tier.heavy;
+      reason = `hard: ${signs.join(", ")}`;
+    } else {
+      model = tier.main;
+      reason = signs.length ? `ordinary (${signs[0]})` : "ordinary turn";
+    }
+  }
+  out.model = model;
+  if (!tier.thinking) delete out.thinking;
+  return { body: out, model, reason };
+}
+
+/** Today's best live offer for each tier's main model, from Surplus's public market data. */
+export async function tierPrices(base = BASE) {
+  const one = async (model) => {
+    try {
+      const r = await fetch(`${base}/api/markets/${encodeURIComponent(model)}`, { signal: AbortSignal.timeout(4000) });
+      if (!r.ok) return null;
+      const offer = ((await r.json()).offers ?? []).find((o) => o.available && o.healthy);
+      if (!offer) return null;
+      const discount = offer.discount_pct ?? (1 - offer.price_input_per_1m / offer.direct_input_per_1m) * 100;
+      return { input: dollars(offer.price_input_per_1m), output: dollars(offer.price_output_per_1m), discount: Math.round(discount) };
+    } catch {
+      return null;
+    }
+  };
+  const entries = await Promise.all(Object.entries(TIERS).map(async ([name, t]) => [name, await one(t.main)]));
+  return Object.fromEntries(entries.filter(([, v]) => v));
+}
+
+/** The router: listens on this machine, picks the model, forwards to Surplus, streams the answer back. */
+export function startRouter({ tier, key, base = BASE, logFile = ROUTE_LOG }) {
+  const skip = new Set(["host", "connection", "content-length", "accept-encoding", "transfer-encoding"]);
+  const server = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const raw = Buffer.concat(chunks);
+    const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !skip.has(k)));
+    headers.authorization = `Bearer ${key}`;
+    delete headers["x-api-key"];
+
+    let route = null;
+    if (req.method === "POST" && req.url.startsWith("/v1/messages")) {
+      try {
+        route = routeBody(JSON.parse(raw.toString("utf8")), tier);
+      } catch {
+        route = null;
+      }
+    }
+    const send = (body, h) =>
+      fetch(`${base}/anthropic${req.url}`, { method: req.method, headers: h, body: ["GET", "HEAD"].includes(req.method) ? undefined : body });
+
+    let retried = false;
+    let upstream = await send(route ? JSON.stringify(route.body) : raw, headers).catch((err) => err);
+    // A 400 can mean a field this seller does not take (extended thinking, a
+    // beta feature). Try once more without them before giving up.
+    if (route && !(upstream instanceof Error) && upstream.status === 400) {
+      await upstream.arrayBuffer().catch(() => {});
+      const plain = { ...route.body };
+      delete plain.thinking;
+      delete plain.context_management;
+      const h = { ...headers };
+      delete h["anthropic-beta"];
+      upstream = await send(JSON.stringify(plain), h).catch((err) => err);
+      retried = true;
+    }
+
+    if (route) {
+      try {
+        mkdirSync(dirname(logFile), { recursive: true });
+        const line = { at: new Date().toISOString(), tier, model: route.model, reason: route.reason, status: upstream instanceof Error ? 0 : upstream.status, retried };
+        appendFileSync(logFile, JSON.stringify(line) + "\n");
+      } catch {
+        // the log is a convenience; never fail a request over it
+      }
+    }
+
+    if (upstream instanceof Error) {
+      res.writeHead(502, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ type: "error", error: { type: "api_error", message: `plus could not reach Surplus: ${upstream.message}` } }));
+    }
+    const out = {};
+    upstream.headers.forEach((value, name) => {
+      if (!["content-encoding", "content-length", "transfer-encoding", "connection"].includes(name)) out[name] = value;
+    });
+    res.writeHead(upstream.status, out);
+    if (upstream.body) for await (const chunk of upstream.body) res.write(chunk);
+    res.end();
+  });
+  return new Promise((ready) =>
+    server.listen(0, "127.0.0.1", () =>
+      ready({
+        url: `http://127.0.0.1:${server.address().port}`,
+        close: () => {
+          server.close();
+          server.closeAllConnections();
+        },
+      }),
+    ),
+  );
+}
+
+// Start Claude Code through the router, on one tier.
+async function code(tierName, userArgs) {
+  if (!TIERS[tierName]) fail(`Unknown tier "${tierName}". Pick low, mid or high.`);
+  const key = apiKey();
+  const check = await fetch(`${BASE}/v1/payments/balance`, {
+    headers: { authorization: `Bearer ${key}` },
+    signal: AbortSignal.timeout(15_000),
+  }).catch(() => null);
+  if (!check) fail(`could not reach Surplus at ${BASE}. Check your connection and try again.`);
+  if (check.status === 401 || check.status === 403) fail(`Surplus refused your API key (status ${check.status}). Save a working one with: ${NAME} login`);
+  if (!onPath("claude")) fail(`Claude Code was not found. Install it with: ${INSTALL_HINTS.claude}`);
+
+  const t = TIERS[tierName];
+  const router = await startRouter({ tier: tierName, key });
+  console.log(`${t.label}: for each request plus picks ${[...new Set([t.light, t.main, t.heavy])].join(", ")}.`);
+  console.log(`Every pick is logged in ${ROUTE_LOG}. What each one cost: ${NAME} logs\n`);
+  const env = {
+    ...process.env,
+    ...surplusEnv(key),
+    ANTHROPIC_BASE_URL: router.url,
+    ANTHROPIC_MODEL: t.main,
+    ANTHROPIC_DEFAULT_OPUS_MODEL: t.heavy,
+    ANTHROPIC_DEFAULT_SONNET_MODEL: t.main,
+    ANTHROPIC_DEFAULT_HAIKU_MODEL: t.light,
+  };
+  const windows = process.platform === "win32";
+  const quote = (a) => (/[\s"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
+  const options = { stdio: "inherit", env };
+  const child = windows ? spawn(["claude", ...userArgs.map(quote)].join(" "), { ...options, shell: true }) : spawn("claude", userArgs, options);
+  child.on("error", (err) => {
+    router.close();
+    console.error(`${NAME}: could not start claude: ${err.message}`);
+    process.exit(1);
+  });
+  child.on("exit", (status) => {
+    router.close();
+    process.exit(status ?? 1);
+  });
+}
+
 // ---- home screen ----
 // A bare `plus` in a terminal opens this, the way a bare `ori` does: the
 // account at the top, then a list to pick from with the arrow keys and Enter.
@@ -1526,10 +1716,11 @@ const HELP = `${NAME}: Surplus Intelligence from the terminal
 export const HOME_ITEMS = [
   { command: "signup", label: "Sign up", hint: "a new Surplus account, no browser", needsKey: false, onlyWithoutKey: true },
   { command: "login", label: "Log in", hint: "save a key you already have", needsKey: false, onlyWithoutKey: true },
-  { command: "claude", label: "Claude Code", hint: "start it on Surplus" },
-  { command: "codex", label: "Codex", hint: "start it on Surplus" },
-  { command: "opencode", label: "OpenCode", hint: "start it on Surplus" },
-  { command: "aider", label: "aider", hint: "start it on Surplus" },
+  ...Object.entries(TIERS).map(([tier, t]) => ({ command: "code", tier, label: t.label, hint: "" })),
+  { command: "claude", label: "Claude Code", hint: "your own model choice" },
+  { command: "codex", label: "Codex", hint: "on Surplus" },
+  { command: "opencode", label: "OpenCode", hint: "on Surplus" },
+  { command: "aider", label: "aider", hint: "on Surplus" },
   { command: "ask", label: "Ask a question", hint: "an answer, then its receipt" },
   { command: "logs", label: "Recent requests", hint: "what each one cost against list price" },
   { command: "savings", label: "Savings", hint: "what you saved, model by model" },
@@ -1561,6 +1752,11 @@ export function homeKey(key, selected, count) {
 
 /** Credit and savings for the top of the screen. Never waits more than a few seconds. */
 export async function homeStatus(key, base = BASE) {
+  const [account, tiers] = await Promise.all([accountStatus(key, base), tierPrices(base)]);
+  return { ...account, tiers };
+}
+
+async function accountStatus(key, base) {
   if (!key) return { state: "no-key" };
   const get = (path) =>
     fetch(base + path, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(4000) });
@@ -1593,12 +1789,19 @@ export function homeScreen({ status, items, selected, version, color }) {
     offline: () => `could not reach Surplus just now: launching still works`,
   }[status.state]();
 
+  const hintFor = (item) => {
+    if (item.command !== "code") return item.hint;
+    const t = TIERS[item.tier];
+    const p = status.tiers?.[item.tier];
+    const models = t.main === t.heavy ? t.main : `${t.main}, ${t.heavy} for hard turns`;
+    return p ? `${models}  ·  from ${usd(p.input)} in, ${usd(p.output)} out per 1M  ·  ${p.discount}% under list` : models;
+  };
   const width = Math.max(...items.map((i) => i.label.length));
   const lines = items.map((item, i) => {
     const on = i === selected;
     const number = i < 9 ? String(i + 1) : " ";
     const label = item.label.padEnd(width);
-    const row = `${on ? red(">") : " "} ${dim(number)}  ${on ? bold(label) : label}  ${dim(item.hint)}`;
+    const row = `${on ? red(">") : " "} ${dim(number)}  ${on ? bold(label) : label}  ${dim(hintFor(item))}`;
     return row.trimEnd();
   });
 
@@ -1607,6 +1810,7 @@ export function homeScreen({ status, items, selected, version, color }) {
     `  ${red("+")} ${bold("plus")} ${dim(version)}  ${dim("unofficial CLI for Surplus Intelligence")}`,
     `  ${account}`,
     "",
+    `  ${dim("Pick a tier and start coding. plus picks the model for each request.")}`,
     ...lines.map((l) => `  ${l}`),
     "",
     `  ${dim("arrows or 1-9 to pick, Enter to start, q to quit")}`,
@@ -1637,7 +1841,7 @@ async function home() {
   out.write("\r\x1b[2K");
 
   const items = homeItems(status);
-  let selected = items.findIndex((i) => i.command === "claude");
+  let selected = items.findIndex((i) => i.tier === "mid");
   if (selected < 0 || status.state !== "ok") selected = 0;
   let drawn = 0;
   const draw = () => {
@@ -1672,6 +1876,7 @@ async function home() {
   if (!chosen || chosen.command === "quit") return;
   out.write(`\n  ${color ? "\x1b[1;31m+\x1b[0m" : "+"} ${chosen.label}\n\n`);
   const c = chosen.command;
+  if (c === "code") return code(chosen.tier, []);
   if (LAUNCHERS.includes(c)) return run(c, []);
   if (c === "signup") return signup({});
   if (c === "login") return login({});
@@ -1698,6 +1903,10 @@ async function main() {
   if (first === "run" && passthrough[0] === "--print-env") return printEnv();
   if (first === "run") return run(passthrough[0], passthrough.slice(1));
   if (first === "--version" || first === "-v") return console.log(VERSION);
+  if (first === "code") {
+    const [maybeTier, ...more] = passthrough;
+    return TIERS[maybeTier] ? code(maybeTier, more) : code("mid", passthrough);
+  }
 
   const { positionals, values } = parseArgs({
     allowPositionals: true,
