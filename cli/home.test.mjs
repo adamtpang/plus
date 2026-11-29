@@ -133,6 +133,30 @@ test("the Windows installer adds a launcher that Git Bash can run", { skip: !pow
   }
 });
 
+test("the Windows installer turns an old surplusminus plus into a forwarder to the new one", { skip: !powershell && "Windows only" }, async () => {
+  const local = mkdtempSync(join(tmpdir(), "plus-local-"));
+  const old = join(local, "surplusminus", "bin");
+  mkdirSync(old, { recursive: true });
+  writeFileSync(join(old, "plus.cmd"), "@echo off\r\nnode old.mjs %*");
+  writeFileSync(join(old, "minus.cmd"), "keep me");
+  const files = createServer((req, res) => {
+    const path = join(process.cwd(), "cli", req.url.split("/").pop());
+    if (!existsSync(path)) return res.writeHead(404).end();
+    res.writeHead(200).end(readFileSync(path));
+  });
+  await new Promise((done) => files.listen(0, "127.0.0.1", done));
+  try {
+    const dir = join(local, "plus", "bin");
+    const env = { ...process.env, LOCALAPPDATA: local, PLUS_BASE_URL: `http://127.0.0.1:${files.address().port}`, PLUS_INSTALL_DIR: dir, PLUS_NO_MODIFY_PATH: "1" };
+    await run("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "cli/install.ps1"], { env });
+    const forwarder = readFileSync(join(old, "plus.cmd"), "utf8");
+    assert.ok(forwarder.includes(join(dir, "plus.mjs")), "the old plus.cmd now runs the new plus");
+    assert.equal(readFileSync(join(old, "minus.cmd"), "utf8"), "keep me", "nothing else there is touched");
+  } finally {
+    files.close();
+  }
+});
+
 test("the Windows installer puts plus first on the user PATH", () => {
   const script = readFileSync("cli/install.ps1", "utf8");
   assert.match(script, /"\$dir;\$/, "the new folder goes in front");
