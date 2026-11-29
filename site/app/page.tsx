@@ -107,9 +107,10 @@ function Section({ id, label, title, text, band, children }: { id: string; label
 }
 
 function Receipt() {
-  // A real plus code session (29 November 2026). On first load the lines print
-  // one after another, a little unevenly, and the saving lands last.
-  const delays = [120, 190, 250, 320, 370, 440, 520, 590];
+  // A real plus code session, word for word: 29 November 2026, Low price tier.
+  // On first load the lines print one after another, a little unevenly, and
+  // the saving lands last.
+  const delays = [120, 180, 230, 290, 340, 400, 450, 510, 570, 640, 720];
   const line = (i: number) => ({ className: "print", style: { "--delay": `${delays[i]}ms` } as React.CSSProperties });
   return (
     <figure aria-label="Example: a plus code session, with its receipt" className="rise overflow-hidden bg-code text-code-fg ring-1 ring-white/15" style={{ "--delay": "60ms" } as React.CSSProperties}>
@@ -121,19 +122,22 @@ function Receipt() {
       </div>
       <div className="overflow-x-auto p-5 font-mono text-[13px] leading-6 whitespace-pre-wrap">
         <span {...line(0)}>
-          <span className="text-red">plus</span> <span className="text-code-muted">&gt;</span> Add a subtract function to add.js and a test for it, then run the tests.
+          <span className="text-red">plus</span> <span className="text-code-muted">&gt;</span> Add a subtract function to add.js and a test for it in add.test.js, then run node --test to check.
         </span>
-        <span {...line(1)} className="print text-code-muted">{"  "}· read_file add.js</span>
-        <span {...line(2)} className="print text-code-muted">{"  "}· edit_file add.js</span>
-        <span {...line(3)} className="print text-code-muted">{"  "}· edit_file add.test.js</span>
-        <span {...line(4)} className="print text-code-muted">{"  "}· run_command node --test</span>
-        <span {...line(5)}>
-          <span className="text-red">{"  "}?</span> run <span className="font-semibold">node --test</span> <span className="text-code-muted">[y]es / [n]o / [a]lways</span> y
+        <span {...line(1)} className="print text-code-muted">{"  "}· list_files</span>
+        <span {...line(2)} className="print text-code-muted">{"  "}· read_file add.js</span>
+        <span {...line(3)} className="print text-code-muted">{"  "}· read_file add.test.js</span>
+        <span {...line(4)} className="print text-code-muted">{"  "}· edit_file add.js</span>
+        <span {...line(5)} className="print text-code-muted">{"  "}· edit_file add.test.js</span>
+        <span {...line(6)} className="print text-code-muted">{"  "}· edit_file add.test.js</span>
+        <span {...line(7)} className="print text-code-muted">{"  "}· run_command node --test</span>
+        <span {...line(8)}>
+          <span className="text-red">{"  "}?</span> run <span className="font-semibold">node --test</span> <span className="text-code-muted">[y]es / [n]o / [a]lways</span> a
         </span>
-        <span {...line(6)}>Added subtract to add.js and a test for it. All 4 tests pass.</span>
-        <span {...line(7)}>
+        <span {...line(9)}>Added a `subtract` function to add.js (exported alongside `add`) and a test for it in add.test.js. All 4 tests pass with `node --test`.</span>
+        <span {...line(10)}>
           <span className="text-code-muted">{"  "}· glm-5.3-flash x5 · 5 steps · 4,700 tokens · cost $0.000084 · list $0.00064,</span>{" "}
-          <span className="print-save bg-[rgb(12_132_75/0.28)] px-1 font-semibold text-[oklch(0.86_0.15_152)]" style={{ "--delay": "780ms" } as React.CSSProperties}>
+          <span className="print-save bg-[rgb(12_132_75/0.28)] px-1 font-semibold text-[oklch(0.86_0.15_152)]" style={{ "--delay": "900ms" } as React.CSSProperties}>
             saved 87%
           </span>
         </span>
@@ -195,7 +199,7 @@ export default function Home() {
               <div className="rise" style={{ "--delay": "180ms" } as React.CSSProperties}>
                 <InstallBox />
               </div>
-              <p className="text-sm text-hero-faint">
+              <p className="rise text-sm text-hero-faint" style={{ "--delay": "240ms" } as React.CSSProperties}>
                 Needs Node 18 or newer. It installs two small files you can{" "}
                 <a href="https://github.com/adamtpang/plus/tree/main/cli" className="text-hero-fg underline decoration-hero-faint underline-offset-4 transition-[text-decoration-color] duration-150 hover:decoration-red">
                   read first
@@ -377,9 +381,9 @@ export default function Home() {
             plus is an independent open-source project. It is not affiliated with Surplus Intelligence, OpenRouter or Ramp. This page counts visits with PostHog. The tool itself sends nothing anywhere except Surplus.
           </p>
           <p className="flex shrink-0 gap-4 font-mono text-[13px]">
-            <a className="hover:text-foreground" href="https://github.com/adamtpang/plus">GitHub</a>
-            <a className="hover:text-foreground" href="https://github.com/adamtpang/plus/blob/main/LICENSE">MIT</a>
-            <a className="hover:text-foreground" href="https://github.com/adamtpang/plus/blob/main/SECURITY.md">Security</a>
+            <a className="-my-3 inline-flex h-11 items-center hover:text-foreground" href="https://github.com/adamtpang/plus">GitHub</a>
+            <a className="-my-3 inline-flex h-11 items-center hover:text-foreground" href="https://github.com/adamtpang/plus/blob/main/LICENSE">MIT</a>
+            <a className="-my-3 inline-flex h-11 items-center hover:text-foreground" href="https://github.com/adamtpang/plus/blob/main/SECURITY.md">Security</a>
           </p>
         </div>
       </footer>

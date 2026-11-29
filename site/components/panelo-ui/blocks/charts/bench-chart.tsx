@@ -82,7 +82,7 @@ export function BenchChart({ className }: { className?: string }) {
                             aria-pressed={view === value}
                             onClick={() => setView(value)}
                             className={cn(
-                                'grid size-8 place-items-center rounded-md transition-[color,background-color] duration-150',
+                                'relative grid size-8 place-items-center rounded-md transition-[color,background-color] duration-150 after:absolute after:-inset-1.5 after:content-[""]',
                                 focusRing,
                                 view === value ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
                             )}
