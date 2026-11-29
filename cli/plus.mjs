@@ -10,10 +10,10 @@
 
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { emitKeypressEvents } from "node:readline";
 import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
@@ -28,7 +28,7 @@ const CONFIG_FILE = join(CONFIG_DIR, "config.json");
 // an earlier login keeps working; new saves go to CONFIG_FILE.
 const OLD_CONFIG_FILE = join(homedir(), ".surplusminus", "config.json");
 const DEFAULT_MODEL = "gpt-4o-mini";
-const VERSION = "0.8.0"; // kept equal to package.json by a test
+const VERSION = "0.9.0"; // kept equal to package.json by a test
 // What `-m auto` means: a cheap open-weight model. Surplus exposes no
 // "official" or compliance flag on its offers, so there is nothing to filter
 // on; Surplus itself picks the cheapest healthy seller for the model.
@@ -1486,7 +1486,8 @@ async function bench(flags) {
 const HELP = `${NAME}: Surplus Intelligence from the terminal
 
   ${NAME}                              in a terminal: pick Auto or a tier, then code; or any command below
-  ${NAME} code [auto|low|mid|high]     Claude Code: auto picks the model per request, a tier fixes it
+  ${NAME} code [auto|low|mid|high]     plus's own coding agent: auto picks the model each step, a tier fixes it
+  ${NAME} code --claude [mode]         the same model picking, in front of Claude Code
   ${NAME} signup                       make a new account, no browser needed
   ${NAME} login [--key inf_...]        save an API key you already have
   ${NAME} topup <dollars>              add credit by card (10 to 2000)
@@ -1736,6 +1737,356 @@ async function code(mode, userArgs) {
   });
 }
 
+// ---- plus's own coding agent ----
+// `plus code` opens a chat in this terminal. The model works in the folder
+// you started it in, with six tools: list, read, search, write and edit
+// files, and run commands (each command asks first). Auto picks the model
+// for every step, a tier fixes it, and every turn ends with a receipt.
+
+const fnTool = (name, description, properties, required = []) => ({
+  type: "function",
+  function: { name, description, parameters: { type: "object", properties, required } },
+});
+export const AGENT_TOOLS = [
+  fnTool("list_files", "List files under a folder of the project, recursively. Skips .git and node_modules.", { path: { type: "string", description: "Folder, relative to the project. Default: the project root." } }),
+  fnTool("read_file", "Read a text file, with line numbers. Optionally only some lines.", { path: { type: "string" }, start_line: { type: "integer" }, end_line: { type: "integer" } }, ["path"]),
+  fnTool("search", "Search file contents with a regular expression. Returns file:line: text.", { pattern: { type: "string" }, path: { type: "string" } }, ["pattern"]),
+  fnTool("write_file", "Create or replace a whole file.", { path: { type: "string" }, content: { type: "string" } }, ["path", "content"]),
+  fnTool("edit_file", "Replace one exact piece of text in a file. `old` must appear exactly once.", { path: { type: "string" }, old: { type: "string" }, new: { type: "string" } }, ["path", "old", "new"]),
+  fnTool("run_command", "Run a shell command in the project folder. The user is asked first.", { command: { type: "string" } }, ["command"]),
+];
+const SKIP_DIRS = new Set([".git", "node_modules", ".next", "out", "dist", "build", ".vercel", "coverage"]);
+const LIMIT = 40_000; // characters of tool output sent back to the model
+
+/** A path inside the project, or an error. */
+export function safePath(root, path = ".") {
+  const full = resolve(root, path);
+  const rel = relative(resolve(root), full);
+  if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(`${path} is outside the project folder`);
+  return full;
+}
+
+const posix = (root, full) => relative(root, full).split(sep).join("/");
+const clip = (text) => (text.length > LIMIT ? `${text.slice(0, LIMIT)}\n[cut at ${LIMIT} characters]` : text);
+
+function walk(root, dir, out = [], max = 2000) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (out.length >= max) return out;
+    if (entry.isDirectory()) {
+      if (!SKIP_DIRS.has(entry.name)) walk(root, join(dir, entry.name), out, max);
+    } else out.push(join(dir, entry.name));
+  }
+  return out;
+}
+
+function shell(command, cwd) {
+  return new Promise((done) => {
+    const child = spawn(command, { cwd, shell: true, env: process.env });
+    let output = "";
+    child.stdout.on("data", (d) => (output += d));
+    child.stderr.on("data", (d) => (output += d));
+    const timer = setTimeout(() => child.kill(), 120_000);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      done({ code, output });
+    });
+    child.on("error", (err) => {
+      clearTimeout(timer);
+      done({ code: -1, output: err.message });
+    });
+  });
+}
+
+/** Run one tool. Always returns text for the model; a failure starts with "Error:". */
+export async function runTool(name, args = {}, ctx) {
+  const { root } = ctx;
+  try {
+    if (name === "list_files") {
+      const files = walk(root, safePath(root, args.path)).map((f) => posix(root, f));
+      return clip(files.join("\n") || "(no files)");
+    }
+    if (name === "read_file") {
+      const lines = readFileSync(safePath(root, args.path), "utf8").split("\n");
+      if (lines.at(-1) === "") lines.pop();
+      const from = Math.max(1, args.start_line ?? 1);
+      const to = Math.min(lines.length, args.end_line ?? lines.length);
+      return clip(lines.slice(from - 1, to).map((l, i) => `${from + i}\t${l}`).join("\n"));
+    }
+    if (name === "search") {
+      const pattern = new RegExp(args.pattern, "i");
+      const hits = [];
+      for (const file of walk(root, safePath(root, args.path))) {
+        let text;
+        try {
+          text = readFileSync(file, "utf8");
+        } catch {
+          continue;
+        }
+        if (text.includes("\u0000")) continue; // binary
+        text.split("\n").forEach((line, i) => {
+          if (hits.length < 200 && pattern.test(line)) hits.push(`${posix(root, file)}:${i + 1}: ${line.trim().slice(0, 200)}`);
+        });
+      }
+      return clip(hits.join("\n") || "No matches.");
+    }
+    if (name === "write_file") {
+      const full = safePath(root, args.path);
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, args.content ?? "");
+      const count = (args.content ?? "").split("\n").length - ((args.content ?? "").endsWith("\n") ? 1 : 0);
+      return `Wrote ${count} lines to ${args.path}`;
+    }
+    if (name === "edit_file") {
+      const full = safePath(root, args.path);
+      const text = readFileSync(full, "utf8");
+      const times = text.split(args.old).length - 1;
+      if (!args.old || times === 0) return `Error: the text to replace was not found in ${args.path}`;
+      if (times > 1) return `Error: the text to replace appears ${times} times in ${args.path}; include more of it so it is unique`;
+      writeFileSync(full, text.replace(args.old, () => args.new));
+      return `Edited ${args.path}: -${args.old.split("\n").length} +${args.new.split("\n").length} lines`;
+    }
+    if (name === "run_command") {
+      const answer = await ctx.approve(args.command);
+      if (answer === "no") return "The user declined to run this command.";
+      const { code, output } = await shell(args.command, root);
+      return clip(`exit code ${code}\n${output}`);
+    }
+    return `Error: unknown tool ${name}`;
+  } catch (err) {
+    return `Error: ${err.message}`;
+  }
+}
+
+/** Streamed tool-call pieces, joined into whole calls. Takes the delta.tool_calls arrays in order. */
+export function toolCallsFromDeltas(deltas) {
+  const calls = [];
+  for (const parts of deltas) {
+    for (const p of parts ?? []) {
+      const call = (calls[p.index] ??= { id: "", type: "function", function: { name: "", arguments: "" } });
+      if (p.id) call.id = p.id;
+      if (p.function?.name) call.function.name += p.function.name;
+      if (p.function?.arguments) call.function.arguments += p.function.arguments;
+    }
+  }
+  return calls.filter(Boolean);
+}
+
+/** Which model, and how much reasoning, for the next step. */
+export function agentModel(messages, mode, picks = autoPicks()) {
+  if (mode !== "auto") return { model: TIERS[mode].model, level: mode, effort: TIERS[mode].thinking ? "medium" : "low", reason: `${TIERS[mode].label} tier` };
+  const size = JSON.stringify(messages).length;
+  const last = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
+  const signs = [];
+  if (size > 120_000) signs.push("long context");
+  if (HARD_WORDS.test(last)) signs.push("hard words");
+  if (messages.slice(-6).some((m) => m.role === "tool" && /^Error:|exit code [1-9]/.test(m.content ?? ""))) signs.push("a step just failed");
+  if (signs.length >= 2) return { model: picks.hard, level: "hard", effort: "high", reason: `hard: ${signs.join(", ")}` };
+  if (!signs.length && size < 20_000 && last.length < 300) return { model: picks.easy, level: "easy", effort: "low", reason: "short, plain request" };
+  return { model: picks.ordinary, level: "ordinary", effort: "medium", reason: signs.length ? `ordinary (${signs[0]})` : "ordinary step" };
+}
+
+const listCache = new Map();
+async function modelPricing(base, key, model) {
+  if (!listCache.has(model)) {
+    listCache.set(
+      model,
+      fetch(`${base}/v1/models/${encodeURIComponent(model)}`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(4000) })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((m) => m?.pricing ?? null)
+        .catch(() => null),
+    );
+  }
+  return listCache.get(model);
+}
+
+/** One request to Surplus: streams text to io.write, returns the message, tool calls and usage. */
+async function agentStep({ base, key, messages, model, effort, io }) {
+  const body = { model, messages, tools: AGENT_TOOLS, stream: true, stream_options: { include_usage: true }, reasoning_effort: effort };
+  const post = (b) =>
+    fetch(`${base}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+      body: JSON.stringify(b),
+      signal: AbortSignal.timeout(300_000),
+    });
+  let res = await post(body);
+  if (res.status === 400) {
+    // Not every model takes reasoning_effort. Try once without it.
+    await res.arrayBuffer().catch(() => {});
+    delete body.reasoning_effort;
+    res = await post(body);
+  }
+  if (!res.ok) fail(`Surplus refused the request (${refusal(res.status, await res.text())})`);
+
+  let text = "";
+  let usage = null;
+  const deltas = [];
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let done = false;
+  for await (const chunk of res.body) {
+    buffer += decoder.decode(chunk, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop();
+    for (const line of lines) {
+      const event = parseEvent(line);
+      if (!event) continue;
+      if (event === "done") {
+        done = true;
+        break;
+      }
+      if (event.error) fail(`error inside the stream: ${JSON.stringify(event.error).slice(0, 200)}`);
+      const delta = event.choices?.[0]?.delta;
+      if (delta?.content) {
+        text += delta.content;
+        io.write(delta.content);
+      }
+      if (delta?.tool_calls) deltas.push(delta.tool_calls);
+      if (event.usage) usage = event.usage;
+    }
+    if (done) break;
+  }
+  return { text, calls: toolCallsFromDeltas(deltas), usage };
+}
+
+/** One user turn: steps until the model answers without asking for a tool. */
+export async function agentTurn({ base = BASE, key, messages, mode, picks, ctx, io, maxSteps = 30 }) {
+  const models = {};
+  let paid = 0;
+  let list = 0;
+  let tokens = 0;
+  let steps = 0;
+  let spent = null;
+  while (steps < maxSteps) {
+    steps++;
+    checkSpendCap();
+    const pick = agentModel(messages, mode, picks);
+    models[pick.model] = (models[pick.model] ?? 0) + 1;
+    const { text, calls, usage } = await agentStep({ base, key, messages, model: pick.model, effort: pick.effort, io });
+    const cost = dollars(usage?.buyer_cost_micro);
+    paid += cost;
+    spent = addSpend(cost);
+    tokens += (usage?.prompt_tokens ?? 0) + (usage?.completion_tokens ?? 0);
+    list += listPrice(await modelPricing(base, key, pick.model), usage) ?? 0;
+    messages.push({ role: "assistant", content: text || null, ...(calls.length ? { tool_calls: calls } : {}) });
+    if (!calls.length) break;
+    for (const call of calls) {
+      let args = {};
+      try {
+        args = JSON.parse(call.function.arguments || "{}");
+      } catch {
+        args = {};
+      }
+      const label = args.path ?? args.command ?? args.pattern ?? "";
+      io.tool?.(`${call.function.name}${label ? ` ${String(label).split("\n")[0].slice(0, 120)}` : ""}`);
+      const result = await runTool(call.function.name, args, ctx);
+      io.result?.(result);
+      messages.push({ role: "tool", tool_call_id: call.id, content: result });
+    }
+  }
+  return { models, paid, list, tokens, steps, spent };
+}
+
+const AGENT_SYSTEM = (root) =>
+  [
+    `You are plus, a coding agent working in the user's terminal, in the folder ${root} on ${process.platform}.`,
+    "Use the tools to look at the project before changing it. Make small, exact edits with edit_file; use write_file for new files.",
+    "Run tests or the program with run_command when that helps check your work; the user approves each command.",
+    "Keep replies short and plain. When you finish a task, say in one or two sentences what you changed.",
+  ].join("\n");
+
+/** The chat: plus's own screen for coding. */
+async function agent(mode, firstPrompt) {
+  if (mode !== "auto" && !TIERS[mode]) fail(`Unknown mode "${mode}". Use auto, low, mid or high.`);
+  const key = apiKey();
+  const root = process.cwd();
+  const color = !process.env.NO_COLOR && process.stdout.isTTY;
+  const paint = (code, s) => (color ? `\x1b[${code}m${s}\x1b[0m` : s);
+  const red = (s) => paint("1;31", s);
+  const dim = (s) => paint("2", s);
+  const green = (s) => paint("32", s);
+
+  const picks = autoPicks(mode === "auto" ? await tierPrices() : {});
+  const describe = () =>
+    mode === "auto" ? `Auto: ${picks.easy} for easy steps, ${picks.ordinary} for ordinary ones, ${picks.hard} for hard ones` : `${TIERS[mode].label}: ${TIERS[mode].model} for every step`;
+  console.log(`\n  ${red("+")} plus code  ${dim(root)}`);
+  console.log(`  ${dim(describe())}`);
+  console.log(`  ${dim("/mode auto|low|mid|high, /cost, /clear, /exit. Commands ask before they run.")}\n`);
+
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  let always = false;
+  const ctx = {
+    root,
+    approve: async (command) => {
+      if (always) return "yes";
+      const a = (await rl.question(`  ${red("?")} run ${paint("1", command)}  [y]es / [n]o / [a]lways: `)).trim().toLowerCase();
+      if (a.startsWith("a")) always = true;
+      return a.startsWith("y") || a.startsWith("a") ? "yes" : "no";
+    },
+  };
+  const io = {
+    write: (t) => process.stdout.write(t),
+    tool: (line) => process.stdout.write(`\n  ${dim("·")} ${line}\n`),
+    result: (r) => {
+      if (r.startsWith("Error:")) process.stdout.write(`    ${paint("33", r.split("\n")[0].slice(0, 160))}\n`);
+    },
+  };
+  const messages = [{ role: "system", content: AGENT_SYSTEM(root) }];
+  const session = { paid: 0, list: 0 };
+
+  let prompt = firstPrompt;
+  for (;;) {
+    if (!prompt) {
+      const line = await rl.question(`${red(">")} `).catch(() => null);
+      if (line == null) break;
+      prompt = line.trim();
+    }
+    if (!prompt) continue;
+    if (prompt === "/exit" || prompt === "/quit") break;
+    if (prompt === "/clear") {
+      messages.splice(1);
+      console.log(dim("  Cleared. The next message starts fresh.\n"));
+      prompt = "";
+      continue;
+    }
+    if (prompt === "/cost") {
+      console.log(`  ${dim("this session")} ${usd(session.paid)}  ${dim("list")} ${usd(session.list)}${session.list > 0 ? green(`  saved ${savedPct(session.paid, session.list)}%`) : ""}\n`);
+      prompt = "";
+      continue;
+    }
+    if (prompt.startsWith("/mode")) {
+      const next = prompt.split(/\s+/)[1];
+      if (next === "auto" || TIERS[next]) {
+        mode = next;
+        console.log(`  ${dim(describe())}\n`);
+      } else console.log(dim("  Use /mode auto, low, mid or high.\n"));
+      prompt = "";
+      continue;
+    }
+    messages.push({ role: "user", content: prompt });
+    prompt = "";
+    try {
+      const r = await agentTurn({ key, messages, mode, picks, ctx, io });
+      session.paid += r.paid;
+      session.list += r.list;
+      const used = Object.entries(r.models).map(([m, n]) => (n > 1 ? `${m} x${n}` : m)).join(", ");
+      const parts = [
+        used,
+        `${r.steps} step${r.steps > 1 ? "s" : ""}`,
+        `${r.tokens.toLocaleString("en-US")} tokens`,
+        `cost ${r.paid === 0 ? "under $0.000001" : usd(r.paid)}`,
+        r.list > 0 ? `list ${usd(r.list)}, ${green(`saved ${savedPct(r.paid, r.list)}%`)}` : null,
+        spendLine(r.spent),
+      ].filter(Boolean);
+      console.log(`\n\n  ${dim("·")} ${parts.join(dim(" · "))}\n`);
+    } catch (err) {
+      console.log(`\n  ${paint("33", err.message)}\n`);
+    }
+  }
+  rl.close();
+  console.log(dim(`\n  Session: ${usd(session.paid)} paid${session.list > 0 ? `, ${usd(session.list)} at list price` : ""}. What each request cost: ${NAME} logs\n`));
+}
+
 // ---- home screen ----
 // A bare `plus` in a terminal opens this, the way a bare `ori` does: the
 // account at the top, then a list to pick from with the arrow keys and Enter.
@@ -1912,7 +2263,7 @@ async function home() {
   if (!chosen || chosen.command === "quit") return;
   out.write(`\n  ${color ? "\x1b[1;31m+\x1b[0m" : "+"} ${chosen.label}\n\n`);
   const c = chosen.command;
-  if (c === "code") return code(chosen.mode, []);
+  if (c === "code") return agent(chosen.mode, "");
   if (LAUNCHERS.includes(c)) return run(c, []);
   if (c === "signup") return signup({});
   if (c === "login") return login({});
@@ -1940,8 +2291,11 @@ async function main() {
   if (first === "run") return run(passthrough[0], passthrough.slice(1));
   if (first === "--version" || first === "-v") return console.log(VERSION);
   if (first === "code") {
-    const [mode, ...more] = passthrough;
-    return mode === "auto" || TIERS[mode] ? code(mode, more) : code("auto", passthrough);
+    const viaClaude = passthrough[0] === "--claude";
+    const rest = viaClaude ? passthrough.slice(1) : passthrough;
+    const mode = rest[0] === "auto" || TIERS[rest[0]] ? rest[0] : "auto";
+    const more = mode === rest[0] ? rest.slice(1) : rest;
+    return viaClaude ? code(mode, more) : agent(mode, more.join(" "));
   }
 
   const { positionals, values } = parseArgs({

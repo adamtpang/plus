@@ -9,6 +9,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { AGENT_TOOLS, agentModel, agentTurn, runTool, safePath, toolCallsFromDeltas, TIERS } from "./plus.mjs";
 
+// Keep the tests from writing a spend file in the real home folder.
+delete process.env.PLUS_SPEND_CAP;
+
 const KEY = "inf_" + "3e3e".repeat(8);
 const picks = { easy: "easy-model", ordinary: "ordinary-model", hard: "hard-model" };
 const project = () => {

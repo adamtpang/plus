@@ -1,6 +1,6 @@
 {
   "name": "plus",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "An unofficial CLI for Surplus Intelligence: run any coding tool on Surplus, with a receipt on every plus ask answer and the cost of every request in plus logs.",
   "private": true,
   "license": "MIT",

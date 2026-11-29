@@ -52,7 +52,7 @@ plus ask "hello"
 | Command | What it does |
 |---|---|
 | `plus` | In a terminal, a home screen: your credit and savings, three tiers with today's prices, then every other command, picked with the arrow keys |
-| `plus code [auto|low|mid|high]` | Claude Code: Auto picks the model for each request, a tier fixes one (see below) |
+| `plus code [auto|low|mid|high]` | plus's own coding agent: Auto picks the model for each step, a tier fixes one (see below) |
 | `plus signup` | Make a new Surplus account. No browser needed |
 | `plus login` | Save an API key you already have. It is checked first |
 | `plus topup <dollars>` | Add credit by card. Opens a Stripe page, then waits for the credit |
@@ -78,15 +78,23 @@ plus ask "hello"
 
 Launchers take `--model` as their first argument, for example `plus claude --model glm-5.3` or `plus codex --model gpt-5-mini`. Before a tool starts, `plus` checks your key with Surplus and stops with a clear message if it is refused. `plus update` installs the latest version. How this compares with OpenRouter's Ori, feature by feature: [PARITY.md](PARITY.md).
 
-## Code: Auto, or one tier
+## Code: plus's own agent
 
-`plus code` (or Auto on the home screen) starts Claude Code through a small router on your machine, which picks a model for every request:
+`plus code` (or Auto on the home screen) opens a chat in your terminal, working in the folder you started it in. The model has six tools: list, read and search files, write a file, make an exact edit, and run a command. **Every command asks first** ([y]es, [n]o, or [a]lways for this session). File writes and edits do not ask; each one is shown as it happens. Paths outside the folder are refused.
 
-| Request | Goes to the cheaper of, at session start | Extended thinking |
+Every turn ends with a receipt: the models used, steps, tokens, what you paid and the list price. `/mode auto|low|mid|high` switches mid-session, `/cost` shows the session so far, `/clear` starts fresh, `/exit` leaves.
+
+It is a first version, much simpler than Claude Code. To use the same model picking with Claude Code instead: `plus code --claude [mode]`.
+
+### Auto, or one tier
+
+In Auto, plus picks a model for every step:
+
+| Step | Goes to the cheaper of, at session start | Reasoning effort |
 |---|---|---|
-| Easy: background work, or a short plain request early on | glm-5.3-flash, deepseek-v4.1-flash | off |
-| Ordinary | kimi-k3, glm-5.3 | as Claude Code asks |
-| Hard: two of a long context, words like debug or refactor, a tool that just failed | claude-sonnet-5.5, claude-opus-5.5 | as Claude Code asks |
+| Easy: background work, or a short plain request early on | glm-5.3-flash, deepseek-v4.1-flash | low |
+| Ordinary | kimi-k3, glm-5.3 | medium |
+| Hard: two of a long context, words like debug or refactor, a step that just failed | claude-sonnet-5.5, claude-opus-5.5 | high |
 
 Or fix one model for the whole session with `plus code low`, `mid` or `high`:
 
@@ -97,8 +105,8 @@ Or fix one model for the whole session with `plus code low`, `mid` or `high`:
 | High quality | claude-opus-5.5 |
 
 - The home screen shows each model's price per 1M tokens from Surplus's public market data that moment, and how far under list price it is.
-- If Surplus answers 400, the router retries once without extended thinking and beta features.
-- Every pick is written to `~/.plus/route.log`, and `plus logs` shows what each request cost.
+- If a model does not take a reasoning setting, plus tries once without it.
+- `plus logs` shows what each request cost. With `--claude`, every pick is also written to `~/.plus/route.log`.
 
 The rules are simple and readable on purpose. They guess at difficulty from the request, and a wrong guess sends a turn to a weaker or a pricier model than it needed.
 
