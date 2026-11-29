@@ -64,7 +64,7 @@ test("the home screen shows the account and marks the chosen line", () => {
   assert.match(screen, /plus 9\.9\.9/);
   assert.match(screen, /\$4\.25/);
   assert.match(screen, /saved \$1\.50 \(61%\)/);
-  assert.match(screen, /> 1\s+Low price/);
+  assert.match(screen, /> 1\s+Auto/);
   assert.match(screen, /unofficial/i);
   assert.doesNotMatch(screen, /undefined|NaN/);
   assert.doesNotMatch(screen, /\x1b\[/, "no colour codes when colour is off");
