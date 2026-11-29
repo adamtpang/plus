@@ -7,15 +7,15 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 const description =
-  "An unofficial open-source CLI for Surplus Intelligence. Run Claude Code, Codex and other tools on Surplus, and see what every answer cost against list price.";
+  "An unofficial open-source CLI for Surplus Intelligence. Run Claude Code, Codex and other tools on Surplus. plus ask prints a receipt for each answer, and plus logs shows what every request cost against list price.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://pluscli.vercel.app"),
-  title: "plus: your coding agent on Surplus, with a receipt",
+  title: "plus: run your coding agent on Surplus, see what it cost",
   description,
   alternates: { canonical: "/" },
   openGraph: {
-    title: "plus: every answer comes with a receipt",
+    title: "plus: run your agent on Surplus, see what it cost",
     description: "An unofficial open-source CLI for Surplus Intelligence. One install command. MIT licence.",
     type: "website",
     url: "/",

@@ -14,7 +14,7 @@ Ori is OpenRouter's CLI (closed source). `plus` aims for the same everyday exper
 | `ori update` | Self-update | Yes, `plus update` |
 | `ori doctor` | Checks the setup | Yes, `plus doctor` |
 | `ori eval` | Test prompts across models | `plus compare` (one prompt, several models) and `plus bench` (several routers) |
-| Cost shown | Tokens and cost | Yes, plus list price and percent saved on every answer |
+| Cost shown | Tokens and cost | Yes, plus list price and percent saved: on each `plus ask` answer as it finishes, and for launched tools afterwards in `plus logs` and `plus savings` |
 | `ori harness setup` / `reset` | Write settings into the tool's own config, so its desktop app works too | Not yet |
 | `ori alias` | Make plain `claude` run through Ori | Not yet |
 | Spend limit (`ORI_KEY_LIMIT`) | Cap what a key can spend | Partial: `PLUS_SPEND_CAP` limits what `plus` itself spends per day on one machine. A limit on the key itself needs a Surplus management key |

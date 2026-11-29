@@ -69,6 +69,10 @@ function Eyebrow({ children }: { children: React.ReactNode }) {
   return <p className="text-xs font-semibold tracking-[0.22em] text-red uppercase">{children}</p>;
 }
 
+function Mono2({ children }: { children: React.ReactNode }) {
+  return <code className="rounded bg-red-ink/15 px-1.5 py-0.5 whitespace-nowrap font-mono text-[0.85em] text-red-ink">{children}</code>;
+}
+
 function Terminal() {
   return (
     <figure aria-label="Example: plus ask, with its receipt" className="overflow-hidden rounded-2xl bg-code text-code-fg shadow-2xl shadow-black/40 ring-1 ring-white/10">
@@ -136,14 +140,14 @@ export default function Home() {
             <div className="flex min-w-0 flex-col gap-7">
               <p className="text-xs font-semibold tracking-[0.22em] text-red-ink/80 uppercase">Unofficial · open source · MIT</p>
               <h1 className="text-[clamp(2.9rem,8vw,5.6rem)] leading-[0.92] font-bold tracking-[-0.045em] text-balance">
-                Every answer comes with a receipt.
+                Run your agent on Surplus. See what it cost.
               </h1>
               <p className="max-w-xl text-lg leading-relaxed text-pretty text-red-ink/90">
                 <strong className="font-semibold text-red-ink">plus</strong> runs Claude Code, Codex and other coding tools on{" "}
                 <a href="https://www.surplusintelligence.ai" className="font-medium underline decoration-red-ink/40 underline-offset-4 hover:decoration-red-ink">
                   Surplus Intelligence
                 </a>
-                , a marketplace for spare AI capacity. Ask it a question and it shows what you paid and what list price would have been.
+                , a marketplace for spare AI capacity. <Mono2>plus ask</Mono2> prints a receipt after each answer: what you paid, and what list price would have been. For the tools it starts, <Mono2>plus logs</Mono2> shows the same for every request.
               </p>
               <InstallBox />
               <p className="text-sm text-red-ink/80">
