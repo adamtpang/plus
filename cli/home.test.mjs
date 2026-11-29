@@ -32,7 +32,7 @@ test.after(() => {
 });
 
 test("every home item runs a real plus command", () => {
-  const known = ["claude", "codex", "opencode", "aider", "ask", "logs", "savings", "models", "doctor", "login", "signup", "help", "quit"];
+  const known = ["code", "claude", "codex", "opencode", "aider", "ask", "logs", "savings", "models", "doctor", "login", "signup", "help", "quit"];
   for (const item of HOME_ITEMS) assert.ok(known.includes(item.command), `${item.label} runs ${item.command}`);
   assert.ok(HOME_ITEMS.some((i) => i.command === "claude"));
   assert.ok(HOME_ITEMS.some((i) => i.command === "ask"));
@@ -64,7 +64,7 @@ test("the home screen shows the account and marks the chosen line", () => {
   assert.match(screen, /plus 9\.9\.9/);
   assert.match(screen, /\$4\.25/);
   assert.match(screen, /saved \$1\.50 \(61%\)/);
-  assert.match(screen, /> 1\s+Claude Code/);
+  assert.match(screen, /> 1\s+Low price/);
   assert.match(screen, /unofficial/i);
   assert.doesNotMatch(screen, /undefined|NaN/);
   assert.doesNotMatch(screen, /\x1b\[/, "no colour codes when colour is off");
