@@ -2,7 +2,7 @@
 // savings against OpenRouter's list price, and --print-env.
 
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -181,4 +181,42 @@ test("a refusal is final: it is not retried, and not blamed on the connection", 
   assert.equal(r.code, 1);
   assert.equal(chats("floored") - before, 1, "it was sent more than once");
   assert.doesNotMatch(r.stderr, /could not reach|failed 3 times/);
+});
+
+// First run, before a key exists.
+
+test("plus models shows Surplus prices before you have a key", async () => {
+  const r = await cli(["models"], { SURPLUS_API_KEY: "" });
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /\$0\.0010/, "the public market prices, not 'no offer'");
+});
+
+// Runs plus with stdin that ends at once (or after `input`), like a closed terminal.
+function cliWithInput(args, input, home = newHome()) {
+  return new Promise((done) => {
+    const env = { ...process.env, HOME: home, USERPROFILE: home, SURPLUS_API_KEY: "", SURPLUS_BASE_URL: base };
+    const child = spawn(process.execPath, ["cli/plus.mjs", ...args], { env });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (d) => (stdout += d));
+    child.stderr.on("data", (d) => (stderr += d));
+    const timer = setTimeout(() => child.kill(), 10_000);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      done({ code, stdout, stderr });
+    });
+    child.stdin.end(input);
+  });
+}
+
+test("plus login with no input stops with an error instead of exiting quietly", async () => {
+  const r = await cliWithInput(["login"], "");
+  assert.notEqual(r.code, 0);
+  assert.match(r.stderr, /no key/i);
+});
+
+test("plus login with an empty line stops with an error", async () => {
+  const r = await cliWithInput(["login"], "\n");
+  assert.notEqual(r.code, 0);
+  assert.match(r.stderr, /no key/i);
 });
