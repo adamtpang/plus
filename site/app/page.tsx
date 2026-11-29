@@ -26,6 +26,7 @@ const benchNotes: Note[] = [
 ];
 
 const careful: Note[] = [
+  { good: true, title: "Commands ask first.", body: <>The agent runs nothing without a yes. Files are only read or changed inside the folder you start it in.</> },
   { good: true, title: "A spend cap.", body: <><Mono>PLUS_SPEND_CAP=0.50</Mono> stops ask, compare and bench once the day&apos;s spending reaches it.</> },
   { good: true, title: "It never hangs.", body: "A silent connection is dropped after a set wait, and a cut-off answer says so." },
   { good: true, title: "It retries only when safe:", body: "before any of the answer has printed, at most twice." },
@@ -36,11 +37,21 @@ const limits: Note[] = [
   { good: false, title: "Your key is stored as plain text", body: "in a file in your home folder, not in the system keychain." },
   { good: false, title: "It cannot prove which model answered.", body: "Neither can Surplus yet. The bench checks the answer is right." },
   { good: false, title: "The spend cap counts only what plus itself spends,", body: "not tools you start with it." },
+  { good: false, title: "The agent is a first version.", body: "It has been tried on small tasks only, has no undo, and keeps context simply. Edits do not ask first." },
+  { good: false, title: "Auto guesses at difficulty", body: "from the request. A wrong guess sends a step to a weaker or a pricier model than it needed." },
   { good: false, title: "It needs Node.", body: "There is no single-file binary yet." },
   { good: false, title: "It is unofficial.", body: "Not made or endorsed by Surplus Intelligence." },
 ];
 
+const modes = [
+  { cmd: "Auto", models: "glm-5.3-flash or deepseek-v4.1-flash, kimi-k3 or glm-5.3, claude-sonnet-5.5 or claude-opus-5.5", what: "plus judges each step: easy, ordinary or hard. At each level it takes whichever model is cheaper on Surplus when the session starts." },
+  { cmd: "Low price", models: "glm-5.3-flash", what: "One cheap open-weight model for the whole session, reasoning kept low." },
+  { cmd: "Middle", models: "kimi-k3", what: "A strong mid-priced model for every step." },
+  { cmd: "High quality", models: "claude-opus-5.5", what: "A frontier model for every step." },
+];
+
 const costViews = [
+  { cmd: "plus code", what: "A receipt after every turn: the models used, steps, tokens, what you paid and what list price would have been." },
   { cmd: "plus ask", what: "A receipt as each answer finishes: model, seller, time to first token, tokens, what you paid and what list price would have been." },
   { cmd: "plus logs", what: "The same for every request on your key, from any tool plus started: when, model, status, tokens out, paid, list, first byte." },
   { cmd: "plus savings", what: "What you saved, model by model, and what the same tokens would have cost at OpenRouter's listed price." },
@@ -97,22 +108,25 @@ function Section({ id, label, title, text, band, children }: { id: string; label
 
 function Receipt() {
   return (
-    <figure aria-label="Example: plus ask, with its receipt" className="overflow-hidden bg-code text-code-fg ring-1 ring-white/15">
+    <figure aria-label="Example: a plus code session, with its receipt" className="overflow-hidden bg-code text-code-fg ring-1 ring-white/15">
       <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
         <span className="size-2.5 bg-white/20" />
         <span className="size-2.5 bg-white/20" />
         <span className="size-2.5 bg-white/20" />
-        <span className="ml-2 font-mono text-xs text-code-muted">plus ask</span>
+        <span className="ml-2 font-mono text-xs text-code-muted">plus code</span>
       </div>
       <pre className="overflow-x-auto p-5 font-mono text-[13px] leading-6 whitespace-pre-wrap sm:text-[13px]">
-        <span className="text-red">$</span> plus ask &quot;What is a spend cap?&quot; -m auto{"\n"}
-        A spend cap is a preset limit on how much can be spent, after which further spending is blocked.{"\n"}
+        <span className="text-red">plus</span> <span className="text-code-muted">&gt;</span> Add a subtract function to add.js and a test for it, then run the tests.{"\n"}
         <span className="text-code-muted">
-          · auto -&gt; glm-5.3-flash via mistral{"\n"}· first token 2.6 s · total 2.7 s · 312 tokens{"\n"}· cost $0.0000050 · list $0.00016,{" "}
+          {"  "}· read_file add.js{"\n"}
+          {"  "}· edit_file add.js{"\n"}
+          {"  "}· edit_file add.test.js{"\n"}
+          {"  "}· run_command node --test{"\n"}
         </span>
-        <span className="bg-[rgb(12_132_75/0.28)] px-1 font-semibold text-[oklch(0.86_0.15_152)]">saved 97%</span>
-        {"\n"}
-        <span className="text-code-muted">· spent today $0.0000050 of $0.0500</span>
+        <span className="text-red">{"  "}?</span> run <span className="font-semibold">node --test</span> <span className="text-code-muted">[y]es / [n]o / [a]lways</span> y{"\n"}
+        Added subtract to add.js and a test for it. All 4 tests pass.{"\n"}
+        <span className="text-code-muted">{"  "}· glm-5.3-flash x5 · 5 steps · 4,700 tokens · cost $0.000084 · list $0.00064,</span>{" "}
+        <span className="bg-[rgb(12_132_75/0.28)] px-1 font-semibold text-[oklch(0.86_0.15_152)]">saved 87%</span>
       </pre>
     </figure>
   );
@@ -131,7 +145,8 @@ export default function Home() {
           </a>
           <div className="ml-auto hidden items-center font-mono text-[13px] text-muted-foreground md:flex">
             {[
-              ["#claude", "claude"],
+              ["#code", "code"],
+              ["#claude", "launchers"],
               ["#ask", "ask"],
               ["#bench", "bench"],
               ["#commands", "commands"],
@@ -160,11 +175,11 @@ export default function Home() {
                 <span className="block text-red">See what it cost.</span>
               </h1>
               <p className="max-w-[33em] text-[17px] leading-relaxed text-hero-body">
-                <strong className="font-semibold text-hero-fg">plus</strong> runs Claude Code, Codex and other coding tools on{" "}
+                <strong className="font-semibold text-hero-fg">plus</strong> is a coding agent for your terminal that runs on{" "}
                 <a href="https://www.surplusintelligence.ai" className="text-hero-fg underline decoration-hero-faint underline-offset-4 transition-[text-decoration-color] duration-150 hover:decoration-red">
                   Surplus Intelligence
                 </a>
-                , a marketplace for spare AI capacity. <code className="font-mono text-[0.9em] text-hero-fg">plus ask</code> prints a receipt after each answer: what you paid, and what list price would have been.
+                , a marketplace for spare AI capacity. Type <code className="font-mono text-[0.9em] text-hero-fg">plus</code>, pick Auto or a tier, and code. Every turn ends with a receipt: what you paid, and what list price would have been.
               </p>
               <InstallBox />
               <p className="text-sm text-hero-faint">
@@ -194,9 +209,32 @@ export default function Home() {
         </section>
 
         <Section
+          id="code"
+          label="plus code"
+          title="Auto picks the model. Or you do."
+          text={<>Type <Mono>plus</Mono> and the home screen shows four ways to code, each with today&apos;s Surplus price and how far under list it is. Or start one directly: <Mono>plus code</Mono>, <Mono>plus code low</Mono>, <Mono>mid</Mono> or <Mono>high</Mono>.</>}
+        >
+          <ol className="border-t border-border">
+            {modes.map((m) => (
+              <li key={m.cmd} className="grid gap-1 border-b border-border py-4 sm:grid-cols-[14rem_1fr] sm:gap-6">
+                <span className="text-[15px] font-semibold text-foreground">{m.cmd}</span>
+                <span className="text-[15px] leading-relaxed text-muted-foreground">
+                  <code className="font-mono text-[13px] text-foreground">{m.models}</code>
+                  <br />
+                  {m.what}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-5 max-w-[40em] text-sm leading-relaxed text-muted-foreground">
+            The agent has six tools: list, read and search files, write a file, make an exact edit, and run a command. <Mono>/mode</Mono> switches mid-session and <Mono>/cost</Mono> shows the session so far.
+          </p>
+        </Section>
+
+        <Section
           id="claude"
           label="Launchers"
-          title="The agent you already use, on Surplus."
+          title="Or bring the agent you already use."
           text="plus sets the tool's own settings and starts it. It checks your key first, so a bad key stops with a clear message instead of an error from inside the tool. Nothing is written to any config file."
         >
           <ol className="border-t border-border">
@@ -216,7 +254,7 @@ export default function Home() {
           id="ask"
           label="Receipts"
           title="What each request cost, against list price."
-          text={<>A receipt prints as a <Mono>plus ask</Mono> answer finishes. Tools that plus starts print nothing extra, so their costs are read afterwards from your key&apos;s request log.</>}
+          text={<>A receipt prints after every <Mono>plus code</Mono> turn and every <Mono>plus ask</Mono> answer. Tools that plus starts print nothing extra, so their costs are read afterwards from your key&apos;s request log.</>}
         >
           <ol className="border-t border-border">
             {costViews.map((c) => (
@@ -251,7 +289,7 @@ export default function Home() {
           band
           label="All commands"
           title="Small enough to read in one sitting."
-          text="One JavaScript file, no dependencies, 76 tests that run on Windows, Mac and Linux."
+          text="One JavaScript file, no dependencies, 113 tests that run on Windows, Mac and Linux."
         >
           <ol className="border-t border-border">
             {allCommands.map((c, i) => (
@@ -280,8 +318,8 @@ export default function Home() {
               {"\n"}irm https://raw.githubusercontent.com/adamtpang/plus/main/cli/install.ps1 | iex{"\n\n"}
               <span className="text-hero-faint"># then</span>
               {"\n"}plus signup        <span className="text-hero-faint"># or plus login, with a key you already have</span>
-              {"\n"}plus doctor
-              {"\n"}plus ask &quot;What is a spend cap?&quot;
+              {"\n"}plus topup 10      <span className="text-hero-faint"># add credit by card</span>
+              {"\n"}plus               <span className="text-hero-faint"># pick Auto, then start coding</span>
             </pre>
           </div>
         </section>

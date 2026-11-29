@@ -11,7 +11,9 @@ import {
     Scale,
     Sparkles,
     Stethoscope,
+    SquareTerminal,
     Tag,
+    Terminal,
     UserPlus,
     type LucideIcon,
 } from 'lucide-react'
@@ -33,6 +35,14 @@ export interface CommandGroup {
 }
 
 export const commandGroups: CommandGroup[] = [
+    {
+        id: 'code',
+        label: 'Code',
+        items: [
+            { id: 'home', command: 'plus', sublabel: 'The home screen: pick Auto or a tier, then code', icon: Terminal },
+            { id: 'code', command: 'plus code [auto|low|mid|high]', sublabel: "plus's own coding agent, with a receipt every turn", icon: SquareTerminal },
+        ],
+    },
     {
         id: 'ask',
         label: 'Ask and measure',
