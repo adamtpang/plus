@@ -28,7 +28,7 @@ const CONFIG_FILE = join(CONFIG_DIR, "config.json");
 // an earlier login keeps working; new saves go to CONFIG_FILE.
 const OLD_CONFIG_FILE = join(homedir(), ".surplusminus", "config.json");
 const DEFAULT_MODEL = "gpt-4o-mini";
-const VERSION = "0.9.1"; // kept equal to package.json by a test
+const VERSION = "0.9.2"; // kept equal to package.json by a test
 // What `-m auto` means: a cheap open-weight model. Surplus exposes no
 // "official" or compliance flag on its offers, so there is nothing to filter
 // on; Surplus itself picks the cheapest healthy seller for the model.
@@ -2216,9 +2216,20 @@ export function shadowingPlus(dirs, here, endings) {
   for (const dir of dirs) {
     if (!dir) continue;
     if (resolve(dir).toLowerCase() === own) return first;
-    if (!first && endings.some((end) => existsSync(join(dir, `plus${end}`)))) first = dir;
+    if (!first && endings.some((end) => isOlderPlus(join(dir, `plus${end}`), own))) first = dir;
   }
   return null;
+}
+
+// A plus launcher that runs some other copy. One that only forwards to this
+// copy (the installer leaves those behind) does not count.
+function isOlderPlus(file, own) {
+  if (!existsSync(file)) return false;
+  try {
+    return !readFileSync(file, "utf8").toLowerCase().includes(join(own, "plus.mjs"));
+  } catch {
+    return true;
+  }
 }
 
 async function home() {
