@@ -28,7 +28,7 @@ const CONFIG_FILE = join(CONFIG_DIR, "config.json");
 // an earlier login keeps working; new saves go to CONFIG_FILE.
 const OLD_CONFIG_FILE = join(homedir(), ".surplusminus", "config.json");
 const DEFAULT_MODEL = "gpt-4o-mini";
-const VERSION = "0.9.0"; // kept equal to package.json by a test
+const VERSION = "0.9.1"; // kept equal to package.json by a test
 // What `-m auto` means: a cheap open-weight model. Surplus exposes no
 // "official" or compliance flag on its offers, so there is nothing to filter
 // on; Surplus itself picks the cheapest healthy seller for the model.
@@ -2009,9 +2009,11 @@ async function agent(mode, firstPrompt) {
   const picks = autoPicks(mode === "auto" ? await tierPrices() : {});
   const describe = () =>
     mode === "auto" ? `Auto: ${picks.easy} for easy steps, ${picks.ordinary} for ordinary ones, ${picks.hard} for hard ones` : `${TIERS[mode].label}: ${TIERS[mode].model} for every step`;
-  console.log(`\n  ${red("+")} plus code  ${dim(root)}`);
-  console.log(`  ${dim(describe())}`);
-  console.log(`  ${dim("/mode auto|low|mid|high, /cost, /clear, /exit. Commands ask before they run.")}\n`);
+  const badge = color ? "\x1b[41;97;1m + \x1b[0m" : "[+]";
+  console.log(`\n  ${badge} ${paint("1", "plus")} ${dim(VERSION)}  ${dim("coding on Surplus Intelligence, unofficial")}`);
+  console.log(`  ${dim("folder")}  ${root}`);
+  console.log(`  ${dim("models")}  ${describe()}`);
+  console.log(`  ${dim("/mode auto|low|mid|high · /cost · /clear · /exit · commands ask before they run")}\n`);
 
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   let always = false;
@@ -2037,7 +2039,7 @@ async function agent(mode, firstPrompt) {
   let prompt = firstPrompt;
   for (;;) {
     if (!prompt) {
-      const line = await rl.question(`${red(">")} `).catch(() => null);
+      const line = await rl.question(`${red("plus")} ${dim(">")} `).catch(() => null);
       if (line == null) break;
       prompt = line.trim();
     }
@@ -2194,7 +2196,7 @@ export function homeScreen({ status, items, selected, version, color }) {
 
   return [
     "",
-    `  ${red("+")} ${bold("plus")} ${dim(version)}  ${dim("unofficial CLI for Surplus Intelligence")}`,
+    `  ${color ? "\x1b[41;97;1m + \x1b[0m" : "[+]"} ${bold("plus")} ${dim(version)}  ${dim("unofficial CLI for Surplus Intelligence")}`,
     `  ${account}`,
     "",
     `  ${dim("Pick Auto, or one tier for the whole session. Then you are coding.")}`,

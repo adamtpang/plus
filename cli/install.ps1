@@ -29,6 +29,15 @@ Set-Content -Path (Join-Path $dir "$name.cmd") -Value "@echo off`r`nnode `"%~dp0
 [IO.File]::WriteAllText((Join-Path $dir $name), "#!/bin/sh`nexec node `"`$(dirname `"`$0`")/$name.mjs`" `"`$@`"`n")
 
 Write-Host "Installed $name to $dir"
+
+# An older plus, from before this repository, lived in %LOCALAPPDATA%\surplusminus\bin.
+# Terminals that started before this install still find that one first, so
+# turn its plus.cmd into a forwarder to this one. Nothing else there is touched.
+$old = Join-Path $env:LOCALAPPDATA 'surplusminus\bin\plus.cmd'
+if ((Test-Path $old) -and ((Split-Path $old) -ne $dir)) {
+  Set-Content -Path $old -Value "@echo off`r`nnode `"$(Join-Path $dir "$name.mjs")`" %*" -Encoding ascii
+  Write-Host "Pointed the older plus in $(Split-Path $old) at this one."
+}
 # Put this folder first on the user PATH, so an older plus elsewhere does not win.
 $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 $others = @($userPath -split ';' | Where-Object { $_ -and $_ -ne $dir })
