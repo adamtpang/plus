@@ -5,7 +5,7 @@
 - Tests first, every change: write the test, watch it fail, then change the code. `npm test`.
 - Never commit secrets. Tests must never need a real key, make an account, or take a payment; use a pretend server on localhost.
 - Never print an API key or a private key.
-- Never copy code from Surplus's private repositories into this one.
+- Build only from public sources: Surplus's public docs and public API, and code written here.
 - No em dashes anywhere.
 - The repo is public. Everything committed here is visible to anyone: no call notes, prices from private conversations, or names of people. Do not publish to npm or push a release without Adam's explicit go.
 - `Aether/surplusminus/cli/` still holds an older copy that the live installer serves. This repo is the one to change; the old copy gets replaced when this goes public.

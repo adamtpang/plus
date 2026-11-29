@@ -1,6 +1,8 @@
 # plus: build spec
 
-Status: Locked, 20 November 2026 (CT). Locked against PR #1 head `fdf9963` (which was written against `main` at `50a9639`, then updated for Ramp's Router at router.com). Adam's answers of the same date are applied in section 10. Public sources were re-checked that evening for model ids and first-party list prices; every claim about Surplus, OpenRouter or Ramp's Router links to its source in the Sources section. Anything still not confirmed from a public source is listed under Unknowns rather than guessed.
+Status: historical. This is the build plan as locked on 20 November 2026, kept for the record. The code has moved on since (for example, `plus login` saves the key, and the bench runs with `plus bench --live` rather than `bench plan` and `bench run`). For what plus does today, read README.md.
+
+Originally locked 20 November 2026 (CT). Locked against PR #1 head `fdf9963` (which was written against `main` at `50a9639`, then updated for Ramp's Router at router.com). Adam's answers of the same date are applied in section 10. Public sources were re-checked that evening for model ids and first-party list prices; every claim about Surplus, OpenRouter or Ramp's Router links to its source in the Sources section. Anything still not confirmed from a public source is listed under Unknowns rather than guessed.
 
 This document is for the coding session that builds plus. Read "Rules for Claude" before starting.
 
@@ -339,7 +341,7 @@ Every earlier open question is resolved. There is no open-question list left in 
 3. List prices: default source is the model makers' own pricing pages (Moonshot / Kimi API platform for Kimi, Anthropic for Claude), frozen with a date in the repo. Surplus `/v1/prices` is optional and off by default.
 4. Optional live receipts proxy (method B) stays out of scope until Adam later says yes.
 5. Surplus key: environment variables only. No `~/.plus/config.json` for keys. This conflicts with v0.2.0 `login` / `signup`; the migration is in section 5 (`login` prints the export line and does not write the key).
-6. Adam has OpenRouter and Surplus accounts. He does not have router.com yet (needs a business email; Gmail was refused). Ramp Router is optional: the bench skips it cleanly, with a clear message, when `RAMP_ROUTER_API_KEY` is missing. plus never signs up for anything. Router self-serve signup still requires a business email and domain ([signup eligibility](https://docs.router.com/resources/signup-eligibility.md)).
+6. Adam has OpenRouter and Surplus accounts. He does not have a router.com account yet. Ramp Router is optional: the bench skips it cleanly, with a clear message, when `RAMP_ROUTER_API_KEY` is missing. plus never signs up for anything. Router self-serve signup still requires a business email and domain ([signup eligibility](https://docs.router.com/resources/signup-eligibility.md)).
 7. Do not block the bench on turning off Ramp content recording. Router stores prompts and outputs for 1 year by default ([Monitor and debug](https://docs.router.com/guides/monitor.md)). Adam can opt out in Settings once he has an account; plus does not change that setting. Bench prompts must contain nothing sensitive (section 8a).
 8. Do not wait for 1 January 2027. Run the default bench when Adam has keys and confirms the live plan. If a Router run happens on or before 31 December 2026, measured routing is free per the public FAQ; report the 2027 2% own-key fee as a labelled projection. If a run happens after that date, use the then-current public terms. The $10 cap applies to actual charges, not to projections.
 
@@ -367,7 +369,7 @@ Considered, not in the test: before Adam's answer, these were listed as possible
 - No signups, no top-ups, no paid API calls and no spending of any kind without Adam's OK. Paid bench runs only after a typed confirmation, under the $10 hard cap. plus never signs up for OpenRouter or Ramp Router.
 - No installs on Adam's machines without his OK.
 - No invented numbers. Every price, saving or latency figure comes from a provider response, a cited page with a date, or a bench raw row. Unknown values are shown as unknown.
-- Never copy code from Surplus's private repositories (`CLAUDE.md`).
+- Build only from public sources: Surplus's public docs and public API (`CLAUDE.md`).
 - The repo is public: no call notes, private prices or people's names (`CLAUDE.md`).
 - No em dashes anywhere.
 - Plain Node 18+, no dependencies, no build step. Tests first.
