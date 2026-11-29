@@ -21,7 +21,7 @@ export function ThemeToggle() {
     }
 
     return (
-        <Button variant="ghost" size="icon" className="size-9 rounded-lg" aria-label="Switch between light and dark" onClick={flip}>
+        <Button variant="ghost" size="icon" className="size-9 rounded-none" aria-label="Switch between light and dark" onClick={flip}>
             {dark ? <Sun /> : <Moon />}
         </Button>
     )
@@ -40,7 +40,7 @@ export function GitHubStars() {
     }, [])
 
     return (
-        <Button asChild variant="outline" size="sm" className="rounded-lg">
+        <Button asChild variant="outline" size="sm" className="rounded-none">
             <a href="https://github.com/adamtpang/plus">
                 <Star aria-hidden />
                 GitHub
@@ -75,7 +75,7 @@ export function InstallBox() {
     }
 
     return (
-        <div className="overflow-hidden rounded-2xl bg-code text-code-fg shadow-2xl shadow-black/30 ring-1 ring-white/10">
+        <div className="overflow-hidden bg-code text-code-fg ring-1 ring-white/15">
             <div role="tablist" aria-label="Your system" className="flex border-b border-white/10 text-sm">
                 {(
                     [
@@ -90,8 +90,8 @@ export function InstallBox() {
                         aria-selected={os === key}
                         onClick={() => setOs(key)}
                         className={cn(
-                            'cursor-pointer px-4 py-2.5 font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60',
-                            os === key ? 'bg-white/10 text-code-fg' : 'text-code-muted hover:text-code-fg',
+                            'cursor-pointer px-4 py-2.5 font-medium transition-[color,background-color] duration-150 active:bg-white/15',
+                            os === key ? 'bg-white/10 text-code-fg' : 'text-code-muted hover:bg-white/5 hover:text-code-fg',
                         )}
                     >
                         {label}
@@ -99,14 +99,14 @@ export function InstallBox() {
                 ))}
             </div>
             <div className="flex items-center gap-2 p-2 pl-4">
-                <code className="min-w-0 flex-1 overflow-x-auto py-2 font-mono text-[13px] whitespace-nowrap">
+                <code className="min-w-0 flex-1 overflow-x-auto py-2 pr-6 font-mono text-[13px] whitespace-nowrap [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)]">
                     <span className="text-red select-none">$ </span>
                     {INSTALL[os]}
                 </code>
                 <button
                     type="button"
                     onClick={copy}
-                    className="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-red px-3 text-sm font-semibold text-red-ink transition-transform duration-100 hover:bg-red-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:translate-y-px"
+                    className="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 bg-red px-3 text-sm font-semibold text-red-ink transition-[background-color,transform] duration-100 hover:bg-red-deep active:translate-y-px"
                 >
                     {state === 'copied' ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
                     {state === 'copied' ? 'Copied' : state === 'failed' ? 'Select it' : 'Copy'}

@@ -67,7 +67,7 @@ export function BenchChart({ className }: { className?: string }) {
                             aria-pressed={view === value}
                             onClick={() => setView(value)}
                             className={cn(
-                                'grid size-8 place-items-center rounded-md transition-colors duration-150',
+                                'grid size-8 place-items-center rounded-md transition-[color,background-color] duration-150',
                                 focusRing,
                                 view === value ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
                             )}
@@ -91,7 +91,7 @@ export function BenchChart({ className }: { className?: string }) {
                                 <th scope="col" className="py-2 text-right font-medium">Against OpenRouter</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-border/70 font-mono">
+                        <tbody className="divide-y divide-border/70 font-mono tabular-nums">
                             {rows.map((r) => (
                                 <tr key={r.model}>
                                     <th scope="row" className="py-2.5 pr-3 text-left font-medium">{r.model}</th>
@@ -111,7 +111,7 @@ export function BenchChart({ className }: { className?: string }) {
                         {stats.map((s, i) => (
                             <div key={s.label} className={cn('min-w-0 @2xl:border-l @2xl:border-border/70 @2xl:px-5 @2xl:first:border-l-0 @2xl:first:pl-0', i === 0 && '@2xl:min-w-48')}>
                                 <dt className="text-[11px] leading-4 text-muted-foreground">{s.label}</dt>
-                                <dd className={cn('mt-1 truncate text-base font-semibold tracking-tight @lg:text-lg', s.mono && 'font-mono', s.tone)}>{s.value}</dd>
+                                <dd className={cn('mt-1 truncate text-base font-semibold tracking-tight tabular-nums @lg:text-lg', s.mono && 'font-mono', s.tone)}>{s.value}</dd>
                             </div>
                         ))}
                     </dl>
@@ -119,7 +119,7 @@ export function BenchChart({ className }: { className?: string }) {
                     <div className="mt-8 overflow-x-auto pt-2 pb-1">
                         <div className="min-w-[26rem]">
                             <div className="flex h-64">
-                                <div aria-hidden="true" className="relative w-10 shrink-0 text-[10px] text-muted-foreground">
+                                <div aria-hidden="true" className="relative w-10 shrink-0 text-[11px] text-muted-foreground tabular-nums">
                                     {ticks.map((v) => (
                                         <span key={v} className="absolute left-0 -translate-y-1/2" style={{ top: `${100 - v}%` }}>
                                             {v}%

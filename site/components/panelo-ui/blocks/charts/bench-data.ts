@@ -2,7 +2,7 @@
    Dollars per 1M tokens. null means the router does not list the model.
    `diff` is Surplus against OpenRouter in percent, from the unrounded costs (the README's figures). */
 
-export const card = 'rounded-2xl border border-border/70 bg-card shadow-xs'
+export const card = 'border border-border bg-card'
 export const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 export type Row = { model: string; short: string; surplus: number; openrouter: number; ramp: number | null; diff: number }

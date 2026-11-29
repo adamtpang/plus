@@ -2,9 +2,12 @@ import { ArrowUpRight, Minus, Plus } from "lucide-react";
 
 import { Button } from "@/components/panelo-ui/ui/button";
 import { BenchChart } from "@/components/panelo-ui/blocks/charts/bench-chart";
-import ToolsSection from "@/components/panelo-ui/blocks/elements/one";
-import CommandsSection from "@/components/panelo-ui/blocks/elements/two";
+import { tools } from "@/components/panelo-ui/blocks/elements/one/data";
+import { commandGroups } from "@/components/panelo-ui/blocks/elements/two/data";
 import { GitHubStars, InstallBox, ThemeToggle } from "@/components/site/controls";
+
+/* The page: a dark hero with the receipt in view, then one section per command,
+   laid out title-left, content-right, in plain greys with plus red as the only accent. */
 
 const facts = [
   { value: "0 of 80", label: "Surplus requests failed" },
@@ -37,20 +40,29 @@ const limits: Note[] = [
   { good: false, title: "It is unofficial.", body: "Not made or endorsed by Surplus Intelligence." },
 ];
 
+const costViews = [
+  { cmd: "plus ask", what: "A receipt as each answer finishes: model, seller, time to first token, tokens, what you paid and what list price would have been." },
+  { cmd: "plus logs", what: "The same for every request on your key, from any tool plus started: when, model, status, tokens out, paid, list, first byte." },
+  { cmd: "plus savings", what: "What you saved, model by model, and what the same tokens would have cost at OpenRouter's listed price." },
+  { cmd: "plus compare", what: "One question, several models at once: time, cost, list price and saving side by side." },
+];
+
+const allCommands = commandGroups.flatMap((g) => g.items);
+
 function Mono({ children }: { children: React.ReactNode }) {
-  return <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.85em] text-foreground">{children}</code>;
+  return <code className="bg-muted px-1.5 py-0.5 font-mono text-[0.85em] whitespace-nowrap text-foreground">{children}</code>;
 }
 
 function Notes({ items }: { items: Note[] }) {
   return (
-    <ul className="flex flex-col divide-y divide-border">
+    <ul className="flex flex-col divide-y divide-border border-y border-border">
       {items.map((n) => (
         <li key={n.title} className="flex gap-3 py-3.5 text-[15px] leading-relaxed text-muted-foreground">
           <span
             className={
               n.good
-                ? "mt-1 grid size-5 shrink-0 place-items-center rounded-full bg-tone-green-bg text-tone-green-fg ring-1 ring-tone-green-border"
-                : "mt-1 grid size-5 shrink-0 place-items-center rounded-full bg-tone-blue-bg text-tone-blue-fg ring-1 ring-tone-blue-border"
+                ? "mt-1 grid size-5 shrink-0 place-items-center bg-tone-green-bg text-tone-green-fg ring-1 ring-tone-green-border"
+                : "mt-1 grid size-5 shrink-0 place-items-center bg-tone-blue-bg text-tone-blue-fg ring-1 ring-tone-blue-border"
             }
             aria-label={n.good ? "In its favour" : "Against it"}
           >
@@ -65,24 +77,34 @@ function Notes({ items }: { items: Note[] }) {
   );
 }
 
-function Eyebrow({ children }: { children: React.ReactNode }) {
-  return <p className="text-xs font-semibold tracking-[0.22em] text-red uppercase">{children}</p>;
-}
-
-function Mono2({ children }: { children: React.ReactNode }) {
-  return <code className="rounded bg-red-ink/15 px-1.5 py-0.5 whitespace-nowrap font-mono text-[0.85em] text-red-ink">{children}</code>;
-}
-
-function Terminal() {
+/** A section: mono label and title on the left, content on the right (one column on phones). */
+function Section({ id, label, title, text, children }: { id: string; label: string; title: string; text: React.ReactNode; children: React.ReactNode }) {
   return (
-    <figure aria-label="Example: plus ask, with its receipt" className="overflow-hidden rounded-2xl bg-code text-code-fg shadow-2xl shadow-black/40 ring-1 ring-white/10">
+    <section id={id} aria-labelledby={`${id}-title`} className="border-t border-border">
+      <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-[minmax(20rem,1.2fr)_3fr] lg:gap-12">
+        <div className="flex flex-col gap-3">
+          <p className="font-mono text-xs text-red">{label}</p>
+          <h2 id={`${id}-title`} className="font-mono text-2xl leading-[1.2] font-medium tracking-tight text-balance">
+            {title}
+          </h2>
+          <p className="max-w-[33em] text-[15px] leading-relaxed text-muted-foreground">{text}</p>
+        </div>
+        <div className="min-w-0">{children}</div>
+      </div>
+    </section>
+  );
+}
+
+function Receipt() {
+  return (
+    <figure aria-label="Example: plus ask, with its receipt" className="overflow-hidden bg-code text-code-fg ring-1 ring-white/15">
       <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
-        <span className="size-3 rounded-full bg-white/15" />
-        <span className="size-3 rounded-full bg-white/15" />
-        <span className="size-3 rounded-full bg-white/15" />
+        <span className="size-2.5 bg-white/20" />
+        <span className="size-2.5 bg-white/20" />
+        <span className="size-2.5 bg-white/20" />
         <span className="ml-2 font-mono text-xs text-code-muted">plus ask</span>
       </div>
-      <pre className="overflow-x-auto p-5 font-mono text-[12.5px] leading-6 whitespace-pre-wrap sm:text-[13px]">
+      <pre className="overflow-x-auto p-5 font-mono text-[13px] leading-6 whitespace-pre-wrap sm:text-[13px]">
         <span className="text-red">$</span> plus ask &quot;What is a spend cap?&quot; -m auto{"\n"}
         A spend cap is a preset limit on how much can be spent, after which further spending is blocked.{"\n"}
         <span className="text-code-muted">
@@ -91,9 +113,6 @@ function Terminal() {
         <span className="font-semibold text-[oklch(0.82_0.16_152)]">saved 97%</span>
         {"\n"}
         <span className="text-code-muted">· spent today $0.0000050 of $0.0500</span>
-        {"\n\n"}
-        <span className="text-red">$</span> plus claude --model claude-opus-5.5{"\n"}
-        <span className="text-code-muted">Claude Code, running on Surplus.</span>
       </pre>
     </figure>
   );
@@ -102,22 +121,23 @@ function Terminal() {
 export default function Home() {
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur-md">
-        <nav className="mx-auto flex h-16 w-full max-w-6xl items-center gap-4 px-4 sm:px-6">
-          <a href="#top" className="flex items-center gap-2.5 text-lg font-semibold tracking-tight" aria-label="plus, home">
-            <span className="grid size-8 place-items-center rounded-lg bg-red text-red-ink shadow-md shadow-red/30">
-              <Plus className="size-4.5" strokeWidth={3.25} aria-hidden />
+      <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur-md">
+        <nav className="mx-auto flex h-14 w-full max-w-6xl items-center gap-4 px-4 sm:px-6">
+          <a href="#top" className="group flex items-center gap-2.5 text-lg font-semibold tracking-tight" aria-label="plus, home">
+            <span className="grid size-7 place-items-center rounded-md bg-red text-red-ink transition-[background-color,transform] duration-150 group-hover:bg-red-deep group-active:scale-95">
+              <Plus className="size-4" strokeWidth={3.25} aria-hidden />
             </span>
             plus
           </a>
-          <div className="ml-auto hidden items-center gap-1 text-sm text-muted-foreground md:flex">
+          <div className="ml-auto hidden items-center font-mono text-[13px] text-muted-foreground md:flex">
             {[
-              ["#tools", "Tools"],
-              ["#bench", "Bench"],
-              ["#commands", "Commands"],
-              ["#limits", "Limits"],
+              ["#claude", "claude"],
+              ["#ask", "ask"],
+              ["#bench", "bench"],
+              ["#commands", "commands"],
+              ["#limits", "limits"],
             ].map(([href, label]) => (
-              <a key={href} href={href} className="rounded-md px-3 py-2 transition-colors hover:bg-muted hover:text-foreground">
+              <a key={href} href={href} className="px-3 py-2 transition-[color] duration-150 hover:text-foreground">
                 {label}
               </a>
             ))}
@@ -130,65 +150,91 @@ export default function Home() {
       </header>
 
       <main id="top">
-        {/* Hero: the red band. */}
-        <section className="relative overflow-hidden bg-red text-red-ink">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 opacity-[0.14] [background-image:radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] [background-size:22px_22px] [mask-image:linear-gradient(to_bottom,black,transparent_85%)]"
-          />
-          <div className="relative mx-auto grid w-full max-w-6xl items-center gap-12 px-4 pt-16 pb-20 sm:px-6 sm:pt-24 sm:pb-28 lg:grid-cols-[1.05fr_1fr]">
-            <div className="flex min-w-0 flex-col gap-7">
-              <p className="text-xs font-semibold tracking-[0.22em] text-red-ink/80 uppercase">Unofficial · open source · MIT</p>
-              <h1 className="text-[clamp(2.9rem,8vw,5.6rem)] leading-[0.92] font-bold tracking-[-0.045em] text-balance">
-                Run your agent on Surplus. See what it cost.
+        {/* Hero: dark in both themes, the receipt in view. */}
+        <section className="on-dark bg-hero text-hero-fg">
+          <div className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pt-14 pb-16 sm:px-6 sm:pt-20 sm:pb-20 lg:grid-cols-[1.1fr_1fr] lg:gap-12">
+            <div className="flex min-w-0 flex-col gap-6">
+              <p className="font-mono text-xs text-hero-faint">Unofficial · open source · MIT</p>
+              <h1 className="text-[clamp(2.4rem,6.4vw,3.5rem)] leading-[1.02] font-bold tracking-[-0.04em]">
+                <span className="block xl:whitespace-nowrap">Run your agent on Surplus.</span>
+                <span className="block text-red">See what it cost.</span>
               </h1>
-              <p className="max-w-xl text-lg leading-relaxed text-pretty text-red-ink/90">
-                <strong className="font-semibold text-red-ink">plus</strong> runs Claude Code, Codex and other coding tools on{" "}
-                <a href="https://www.surplusintelligence.ai" className="font-medium underline decoration-red-ink/40 underline-offset-4 hover:decoration-red-ink">
+              <p className="max-w-[33em] text-[17px] leading-relaxed text-hero-body">
+                <strong className="font-semibold text-hero-fg">plus</strong> runs Claude Code, Codex and other coding tools on{" "}
+                <a href="https://www.surplusintelligence.ai" className="text-hero-fg underline decoration-hero-faint underline-offset-4 transition-[text-decoration-color] duration-150 hover:decoration-red">
                   Surplus Intelligence
                 </a>
-                , a marketplace for spare AI capacity. <Mono2>plus ask</Mono2> prints a receipt after each answer: what you paid, and what list price would have been. For the tools it starts, <Mono2>plus logs</Mono2> shows the same for every request.
+                , a marketplace for spare AI capacity. <code className="font-mono text-[0.9em] text-hero-fg">plus ask</code> prints a receipt after each answer: what you paid, and what list price would have been.
               </p>
               <InstallBox />
-              <p className="text-sm text-red-ink/80">
+              <p className="text-sm text-hero-faint">
                 Needs Node 18 or newer. It installs two small files you can{" "}
-                <a href="https://github.com/adamtpang/plus/tree/main/cli" className="font-medium text-red-ink underline underline-offset-4">
+                <a href="https://github.com/adamtpang/plus/tree/main/cli" className="text-hero-fg underline decoration-hero-faint underline-offset-4 transition-[text-decoration-color] duration-150 hover:decoration-red">
                   read first
                 </a>
                 . The tool sends no telemetry.
               </p>
             </div>
             <div className="min-w-0">
-              <Terminal />
+              <Receipt />
             </div>
           </div>
         </section>
 
-        {/* Four numbers from the bench. */}
-        <section aria-label="The bench in four numbers" className="border-b border-border">
-          <dl className="mx-auto grid w-full max-w-6xl grid-cols-2 px-4 sm:px-6 lg:grid-cols-4">
-            {facts.map((f, i) => (
-              <div key={f.label} className={`flex flex-col gap-1.5 border-border py-8 sm:py-10 ${i % 2 === 1 ? "border-l pl-5 sm:pl-8" : ""} ${i === 2 ? "lg:border-l lg:pl-8" : ""} ${i > 1 ? "border-t lg:border-t-0" : ""} ${i > 0 && i % 2 === 0 ? "" : ""}`}>
+        {/* Four numbers from the bench, on hairlines. */}
+        <section aria-label="The bench in four numbers" className="border-b border-border bg-background">
+          <dl className="mx-auto grid w-full max-w-6xl grid-cols-2 gap-px lg:grid-cols-4">
+            {facts.map((f) => (
+              <div key={f.label} className="flex flex-col gap-1.5 bg-background px-4 py-7 sm:px-6 sm:py-9">
                 <dt className="order-2 text-sm leading-snug text-muted-foreground">{f.label}</dt>
-                <dd className="order-1 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">{f.value}</dd>
+                <dd className="order-1 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">{f.value}</dd>
               </div>
             ))}
           </dl>
         </section>
 
-        <ToolsSection />
+        <Section
+          id="claude"
+          label="plus claude"
+          title="The agent you already use, on Surplus."
+          text="plus sets the tool's own settings and starts it. It checks your key first, so a bad key stops with a clear message instead of an error from inside the tool. Nothing is written to any config file."
+        >
+          <ol className="border-t border-border">
+            {tools.map((t) => (
+              <li key={t.id} className="grid gap-1 border-b border-border py-4 sm:grid-cols-[14rem_1fr] sm:gap-6">
+                <code className="font-mono text-sm font-medium text-foreground">{t.command}</code>
+                <span className="text-[15px] leading-relaxed text-muted-foreground">
+                  {t.description}{" "}
+                  <span className="font-mono text-xs whitespace-nowrap text-muted-foreground/80">{t.ranOn ? `ran for real, ${t.ranOn}` : "generic"}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </Section>
 
-        <section id="bench" aria-labelledby="bench-heading" className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6 sm:pb-28">
-          <div className="flex max-w-2xl flex-col gap-3">
-            <Eyebrow>Measured, not claimed</Eyebrow>
-            <h2 id="bench-heading" className="text-3xl font-semibold tracking-tight text-balance sm:text-5xl">
-              The same ten prompts through three routers.
-            </h2>
-            <p className="text-base leading-relaxed text-pretty text-muted-foreground">
-              <Mono>plus bench</Mono> sends identical prompts through Surplus, OpenRouter and Router by Ramp, checks every answer, and reports what each one actually charged.
-            </p>
-          </div>
-          <div className="mt-12 grid gap-10 lg:grid-cols-[1.6fr_1fr]">
+        <Section
+          id="ask"
+          label="plus ask · plus logs"
+          title="What each request cost, against list price."
+          text={<>A receipt prints as a <Mono>plus ask</Mono> answer finishes. Tools that plus starts print nothing extra, so their costs are read afterwards from your key&apos;s request log.</>}
+        >
+          <ol className="border-t border-border">
+            {costViews.map((c) => (
+              <li key={c.cmd} className="grid gap-1 border-b border-border py-4 sm:grid-cols-[14rem_1fr] sm:gap-6">
+                <code className="font-mono text-sm font-medium text-foreground">{c.cmd}</code>
+                <span className="max-w-[40em] text-[15px] leading-relaxed text-muted-foreground">{c.what}</span>
+              </li>
+            ))}
+          </ol>
+        </Section>
+
+        <Section
+          id="bench"
+          label="plus bench"
+          title="Measured, not claimed."
+          text={<>The same prompts through Surplus, OpenRouter and Router by Ramp, every answer checked, every charge reported. One real run, 24 November 2026.</>}
+        >
+          <div className="grid gap-8 xl:grid-cols-[1.6fr_1fr]">
             <BenchChart />
             <div className="flex flex-col gap-4">
               <Notes items={benchNotes} />
@@ -198,44 +244,74 @@ export default function Home() {
               </p>
             </div>
           </div>
+        </Section>
+
+        <Section
+          id="commands"
+          label="all commands"
+          title="Small enough to read in one sitting."
+          text="One JavaScript file, no dependencies, 76 tests that run on Windows, Mac and Linux."
+        >
+          <ol className="border-t border-border">
+            {allCommands.map((c, i) => (
+              <li key={c.id} className="grid grid-cols-[2.25rem_1fr] gap-x-3 border-b border-border py-3 sm:grid-cols-[2.25rem_14rem_1fr] sm:gap-x-6">
+                <span className="font-mono text-xs leading-6 text-muted-foreground tabular-nums">{String(i + 1).padStart(2, "0")}</span>
+                <code className="font-mono text-sm leading-6 font-medium">{c.command}</code>
+                <span className="col-start-2 text-[15px] leading-6 text-muted-foreground sm:col-start-3">{c.sublabel}</span>
+              </li>
+            ))}
+          </ol>
+        </Section>
+
+        {/* Getting started, in one block. */}
+        <section aria-labelledby="start-title" className="on-dark bg-hero text-hero-fg">
+          <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-[minmax(20rem,1.2fr)_3fr] lg:gap-12">
+            <div className="flex flex-col gap-3">
+              <p className="font-mono text-xs text-red">getting started</p>
+              <h2 id="start-title" className="font-mono text-2xl leading-[1.2] font-medium tracking-tight">
+                Four lines.
+              </h2>
+            </div>
+            <pre className="min-w-0 overflow-x-auto p-0 font-mono text-[13px] leading-7">
+              <span className="text-hero-faint"># Mac and Linux</span>
+              {"\n"}curl -fsSL https://raw.githubusercontent.com/adamtpang/plus/main/cli/install.sh | sh{"\n\n"}
+              <span className="text-hero-faint"># Windows (PowerShell)</span>
+              {"\n"}irm https://raw.githubusercontent.com/adamtpang/plus/main/cli/install.ps1 | iex{"\n\n"}
+              <span className="text-hero-faint"># then</span>
+              {"\n"}plus signup        <span className="text-hero-faint"># or plus login, with a key you already have</span>
+              {"\n"}plus doctor
+              {"\n"}plus ask &quot;What is a spend cap?&quot;
+            </pre>
+          </div>
         </section>
 
-        <CommandsSection />
-
-        <section id="limits" aria-labelledby="limits-heading" className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
-          <div className="flex max-w-2xl flex-col gap-3">
-            <Eyebrow>Said plainly</Eyebrow>
-            <h2 id="limits-heading" className="text-3xl font-semibold tracking-tight text-balance sm:text-5xl">
-              What it does not do.
-            </h2>
-            <p className="text-base leading-relaxed text-muted-foreground">A tool that handles your key and your money should tell you where it stops.</p>
-          </div>
-          <div className="mt-12 grid gap-10 md:grid-cols-2">
+        <Section id="limits" label="said plainly" title="What it does not do." text="A tool that handles your key and your money should tell you where it stops.">
+          <div className="grid gap-10 md:grid-cols-2">
             <div>
-              <h3 className="mb-2 text-[15px] font-semibold">Careful with money</h3>
+              <h3 className="mb-3 font-mono text-sm font-medium">Careful with money</h3>
               <Notes items={careful} />
             </div>
             <div>
-              <h3 className="mb-2 text-[15px] font-semibold">Honest limits</h3>
+              <h3 className="mb-3 font-mono text-sm font-medium">Honest limits</h3>
               <Notes items={limits} />
             </div>
           </div>
-        </section>
+        </Section>
 
-        <section className="bg-red text-red-ink">
-          <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-20 sm:px-6 sm:py-24">
-            <h2 className="text-[clamp(2.4rem,6vw,4.5rem)] leading-[0.95] font-bold tracking-[-0.04em] text-balance">Read it, run it, change it.</h2>
-            <p className="max-w-2xl text-lg leading-relaxed text-red-ink/90">
+        <section className="on-dark bg-red text-red-ink">
+          <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-16 sm:px-6 sm:py-20">
+            <h2 className="text-[clamp(2.3rem,6vw,4.2rem)] leading-[0.95] font-bold tracking-[-0.04em] text-balance">Read it, run it, change it.</h2>
+            <p className="max-w-[40em] text-lg leading-relaxed text-red-ink/90">
               MIT licence. The idea of a one-line installer and of launching other tools is borrowed from OpenRouter&apos;s Ori; none of its code is used. A feature-by-feature comparison is in the repository.
             </p>
             <div className="flex flex-wrap gap-3">
-              <Button asChild size="lg" className="h-12 rounded-xl bg-red-ink px-6 text-base font-semibold text-red hover:bg-red-ink/90">
+              <Button asChild size="lg" className="h-12 rounded-none bg-red-ink px-6 text-base font-semibold text-red hover:bg-red-ink/90">
                 <a href="https://github.com/adamtpang/plus">
                   View on GitHub
                   <ArrowUpRight aria-hidden />
                 </a>
               </Button>
-              <Button asChild size="lg" variant="ghost" className="h-12 rounded-xl px-6 text-base font-semibold text-red-ink ring-1 ring-red-ink/40 hover:bg-red-ink/10 hover:text-red-ink">
+              <Button asChild size="lg" variant="ghost" className="h-12 rounded-none px-6 text-base font-semibold text-red-ink ring-1 ring-red-ink/50 hover:bg-red-ink/10 hover:text-red-ink">
                 <a href="https://github.com/adamtpang/plus/blob/main/PARITY.md">plus and Ori, side by side</a>
               </Button>
             </div>
@@ -245,10 +321,10 @@ export default function Home() {
 
       <footer className="border-t border-border">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-10 text-sm text-muted-foreground sm:px-6 md:flex-row md:items-start md:justify-between">
-          <p className="max-w-2xl leading-relaxed">
+          <p className="max-w-[46em] leading-relaxed">
             plus is an independent open-source project. It is not affiliated with Surplus Intelligence, OpenRouter or Ramp. This page counts visits with PostHog. The tool itself sends nothing anywhere except Surplus.
           </p>
-          <p className="flex shrink-0 gap-4">
+          <p className="flex shrink-0 gap-4 font-mono text-[13px]">
             <a className="hover:text-foreground" href="https://github.com/adamtpang/plus">GitHub</a>
             <a className="hover:text-foreground" href="https://github.com/adamtpang/plus/blob/main/LICENSE">MIT</a>
             <a className="hover:text-foreground" href="https://github.com/adamtpang/plus/blob/main/SECURITY.md">Security</a>
