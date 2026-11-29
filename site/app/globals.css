@@ -15,23 +15,24 @@
   --red-deep: oklch(0.47 0.2 27);
   --red-ink: oklch(0.985 0.01 25);
 
-  --background: #fbfbfb;
-  --foreground: #161616;
+  --background: #ffffff;
+  --foreground: #1b1b1e;
   --card: #ffffff;
   --card-foreground: var(--foreground);
   --popover: #ffffff;
   --popover-foreground: var(--foreground);
   --primary: var(--red);
   --primary-foreground: var(--red-ink);
-  --secondary: #f5f5f5;
+  --secondary: #fafaf9;
   --secondary-foreground: var(--foreground);
-  --muted: #eeeeee;
-  --muted-foreground: #5c5c5c;
+  --muted: #f3f2ef;
+  --muted-foreground: #5f5d66;
+  --band: #fafaf9;
   --accent: oklch(0.955 0.03 25);
   --accent-foreground: oklch(0.42 0.17 27);
   --destructive: oklch(0.55 0.22 27);
-  --border: #e0e0e0;
-  --input: #d2d2d2;
+  --border: #e7e5e0;
+  --input: #d9d6cf;
   --ring: var(--red);
 
   --code-bg: #0b0b0b;
@@ -52,9 +53,9 @@
   --info: oklch(0.52 0.15 245);
   --info-solid: oklch(0.52 0.16 245);
   --info-foreground: oklch(0.985 0 0);
-  --tone-green-bg: oklch(0.956 0.04 153.1);
-  --tone-green-border: oklch(0.927 0.064 153.2);
-  --tone-green-fg: oklch(0.414 0.092 159.4);
+  --tone-green-bg: rgb(12 132 75 / 0.1);
+  --tone-green-border: rgb(12 132 75 / 0.22);
+  --tone-green-fg: #0c844b;
   --tone-green-solid: oklch(0.718 0.165 158.1);
   /* Panelo's "blue" pill is the brand pill here: it renders red. */
   --tone-blue-bg: oklch(0.955 0.03 25);
@@ -72,21 +73,22 @@
   --red: oklch(0.6 0.235 27.5);
   --red-deep: oklch(0.5 0.21 27);
 
-  --background: #101010;
-  --foreground: #eeeeee;
-  --card: #161616;
+  --background: #0f0e0d;
+  --foreground: #efeeeb;
+  --card: #171614;
   --card-foreground: var(--foreground);
   --popover: #1c1c1c;
   --popover-foreground: var(--foreground);
-  --secondary: #1f1f1f;
+  --secondary: #1a1917;
   --secondary-foreground: var(--foreground);
-  --muted: #1f1f1f;
-  --muted-foreground: #a0a0a0;
+  --muted: #201f1c;
+  --muted-foreground: #a3a09a;
+  --band: #151412;
   --accent: oklch(0.27 0.06 27);
   --accent-foreground: oklch(0.86 0.09 27);
   --destructive: oklch(0.66 0.2 27);
-  --border: #2a2a2a;
-  --input: #3a3a3a;
+  --border: #2b2926;
+  --input: #3b3934;
 
   --code-bg: #070707;
   --hero: #070707;
@@ -106,7 +108,7 @@
 }
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
 
   --radius-sm: calc(var(--radius) - 4px);
@@ -140,6 +142,7 @@
   --color-code-fg: var(--code-fg);
   --color-code-muted: var(--code-muted);
   --color-hero: var(--hero);
+  --color-band: var(--band);
   --color-hero-fg: var(--hero-fg);
   --color-hero-body: var(--hero-body);
   --color-hero-faint: var(--hero-faint);

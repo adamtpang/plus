@@ -61,7 +61,7 @@ function Notes({ items }: { items: Note[] }) {
           <span
             className={
               n.good
-                ? "mt-1 grid size-5 shrink-0 place-items-center bg-tone-green-bg text-tone-green-fg ring-1 ring-tone-green-border"
+                ? "mt-1 grid size-5 shrink-0 place-items-center bg-muted text-foreground ring-1 ring-border"
                 : "mt-1 grid size-5 shrink-0 place-items-center bg-tone-blue-bg text-tone-blue-fg ring-1 ring-tone-blue-border"
             }
             aria-label={n.good ? "In its favour" : "Against it"}
@@ -78,13 +78,13 @@ function Notes({ items }: { items: Note[] }) {
 }
 
 /** A section: mono label and title on the left, content on the right (one column on phones). */
-function Section({ id, label, title, text, children }: { id: string; label: string; title: string; text: React.ReactNode; children: React.ReactNode }) {
+function Section({ id, label, title, text, band, children }: { id: string; label: string; title: string; text: React.ReactNode; band?: boolean; children: React.ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="border-t border-border">
+    <section id={id} aria-labelledby={`${id}-title`} className={`border-t border-border ${band ? "bg-band" : ""}`}>
       <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-[minmax(20rem,1.2fr)_3fr] lg:gap-12">
         <div className="flex flex-col gap-3">
-          <p className="font-mono text-xs text-red">{label}</p>
-          <h2 id={`${id}-title`} className="font-mono text-2xl leading-[1.2] font-medium tracking-tight text-balance">
+          <p className="text-xs font-semibold tracking-[0.25em] text-muted-foreground uppercase">{label}</p>
+          <h2 id={`${id}-title`} className="text-[1.9rem] leading-[1.02] font-medium tracking-[-0.045em] text-balance sm:text-[2.25rem]">
             {title}
           </h2>
           <p className="max-w-[33em] text-[15px] leading-relaxed text-muted-foreground">{text}</p>
@@ -110,7 +110,7 @@ function Receipt() {
         <span className="text-code-muted">
           · auto -&gt; glm-5.3-flash via mistral{"\n"}· first token 2.6 s · total 2.7 s · 312 tokens{"\n"}· cost $0.0000050 · list $0.00016,{" "}
         </span>
-        <span className="font-semibold text-[oklch(0.82_0.16_152)]">saved 97%</span>
+        <span className="bg-[rgb(12_132_75/0.28)] px-1 font-semibold text-[oklch(0.86_0.15_152)]">saved 97%</span>
         {"\n"}
         <span className="text-code-muted">· spent today $0.0000050 of $0.0500</span>
       </pre>
@@ -154,8 +154,8 @@ export default function Home() {
         <section className="on-dark bg-hero text-hero-fg">
           <div className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pt-14 pb-16 sm:px-6 sm:pt-20 sm:pb-20 lg:grid-cols-[1.1fr_1fr] lg:gap-12">
             <div className="flex min-w-0 flex-col gap-6">
-              <p className="font-mono text-xs text-hero-faint">Unofficial · open source · MIT</p>
-              <h1 className="text-[clamp(2.4rem,6.4vw,3.5rem)] leading-[1.02] font-bold tracking-[-0.04em]">
+              <p className="w-fit border border-white/20 px-2.5 py-1 text-xs font-semibold tracking-[0.25em] text-hero-fg uppercase">Unofficial · open source · MIT</p>
+              <h1 className="text-[clamp(2.6rem,6.6vw,4rem)] leading-[0.95] font-medium tracking-[-0.055em]">
                 <span className="block xl:whitespace-nowrap">Run your agent on Surplus.</span>
                 <span className="block text-red">See what it cost.</span>
               </h1>
@@ -172,7 +172,7 @@ export default function Home() {
                 <a href="https://github.com/adamtpang/plus/tree/main/cli" className="text-hero-fg underline decoration-hero-faint underline-offset-4 transition-[text-decoration-color] duration-150 hover:decoration-red">
                   read first
                 </a>
-                . The tool sends no telemetry.
+                . The tool sends no telemetry. An independent project, not made or endorsed by Surplus Intelligence.
               </p>
             </div>
             <div className="min-w-0">
@@ -182,12 +182,12 @@ export default function Home() {
         </section>
 
         {/* Four numbers from the bench, on hairlines. */}
-        <section aria-label="The bench in four numbers" className="border-b border-border bg-background">
+        <section aria-label="The bench in four numbers" className="border-b border-border bg-band">
           <dl className="mx-auto grid w-full max-w-6xl grid-cols-2 gap-px lg:grid-cols-4">
             {facts.map((f) => (
-              <div key={f.label} className="flex flex-col gap-1.5 bg-background px-4 py-7 sm:px-6 sm:py-9">
-                <dt className="order-2 text-sm leading-snug text-muted-foreground">{f.label}</dt>
-                <dd className="order-1 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">{f.value}</dd>
+              <div key={f.label} className="flex flex-col gap-2 bg-band px-4 py-7 sm:px-6 sm:py-9">
+                <dt className="order-2 text-[13px] leading-snug text-muted-foreground">{f.label}</dt>
+                <dd className="order-1 text-4xl font-medium tracking-[-0.045em] tabular-nums sm:text-5xl">{f.value}</dd>
               </div>
             ))}
           </dl>
@@ -195,7 +195,7 @@ export default function Home() {
 
         <Section
           id="claude"
-          label="plus claude"
+          label="Launchers"
           title="The agent you already use, on Surplus."
           text="plus sets the tool's own settings and starts it. It checks your key first, so a bad key stops with a clear message instead of an error from inside the tool. Nothing is written to any config file."
         >
@@ -214,7 +214,7 @@ export default function Home() {
 
         <Section
           id="ask"
-          label="plus ask · plus logs"
+          label="Receipts"
           title="What each request cost, against list price."
           text={<>A receipt prints as a <Mono>plus ask</Mono> answer finishes. Tools that plus starts print nothing extra, so their costs are read afterwards from your key&apos;s request log.</>}
         >
@@ -230,7 +230,7 @@ export default function Home() {
 
         <Section
           id="bench"
-          label="plus bench"
+          label="Bench"
           title="Measured, not claimed."
           text={<>The same prompts through Surplus, OpenRouter and Router by Ramp, every answer checked, every charge reported. One real run, 24 November 2026.</>}
         >
@@ -248,7 +248,8 @@ export default function Home() {
 
         <Section
           id="commands"
-          label="all commands"
+          band
+          label="All commands"
           title="Small enough to read in one sitting."
           text="One JavaScript file, no dependencies, 76 tests that run on Windows, Mac and Linux."
         >
@@ -267,8 +268,8 @@ export default function Home() {
         <section aria-labelledby="start-title" className="on-dark bg-hero text-hero-fg">
           <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-[minmax(20rem,1.2fr)_3fr] lg:gap-12">
             <div className="flex flex-col gap-3">
-              <p className="font-mono text-xs text-red">getting started</p>
-              <h2 id="start-title" className="font-mono text-2xl leading-[1.2] font-medium tracking-tight">
+              <p className="text-xs font-semibold tracking-[0.25em] text-hero-faint uppercase">Getting started</p>
+              <h2 id="start-title" className="text-[1.9rem] leading-[1.02] font-medium tracking-[-0.045em] sm:text-[2.25rem]">
                 Four lines.
               </h2>
             </div>
@@ -285,14 +286,14 @@ export default function Home() {
           </div>
         </section>
 
-        <Section id="limits" label="said plainly" title="What it does not do." text="A tool that handles your key and your money should tell you where it stops.">
+        <Section id="limits" label="Said plainly" title="What it does not do." text="A tool that handles your key and your money should tell you where it stops.">
           <div className="grid gap-10 md:grid-cols-2">
             <div>
-              <h3 className="mb-3 font-mono text-sm font-medium">Careful with money</h3>
+              <h3 className="mb-3 text-[15px] font-semibold">Careful with money</h3>
               <Notes items={careful} />
             </div>
             <div>
-              <h3 className="mb-3 font-mono text-sm font-medium">Honest limits</h3>
+              <h3 className="mb-3 text-[15px] font-semibold">Honest limits</h3>
               <Notes items={limits} />
             </div>
           </div>
