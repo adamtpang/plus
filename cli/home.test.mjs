@@ -107,6 +107,9 @@ test("shadowingPlus finds an older plus earlier on the PATH", () => {
   assert.equal(shadowingPlus([old, mine], mine, [".CMD"]), old);
   assert.equal(shadowingPlus([mine, old], mine, [".CMD"]), null);
   assert.equal(shadowingPlus([join(root, "empty"), mine], mine, [".CMD"]), null);
+  // An old folder whose plus.cmd only forwards to this plus is not a problem.
+  writeFileSync(join(old, "plus.cmd"), `@echo off\r\nnode "${join(mine, "plus.mjs")}" %*`);
+  assert.equal(shadowingPlus([old, mine], mine, [".CMD"]), null);
 });
 
 // The Windows installer, run for real against a local copy of the files.
