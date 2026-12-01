@@ -1,0 +1,71 @@
+// A brand-new user: sign up, add credit, code, without retyping commands,
+// and a plain message (not a raw refusal) when the account has no credit.
+
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { test } from "node:test";
+import { agentTurn, homeItems, homeStart, outOfCredit, reopensHome } from "./plus.mjs";
+
+delete process.env.PLUS_SPEND_CAP;
+
+test("with $0 credit, the home screen puts Add credit first and starts on it", () => {
+  const status = { state: "ok", credit: 0 };
+  const items = homeItems(status);
+  assert.equal(items[0].command, "topup");
+  assert.equal(items[0].label, "Add credit");
+  assert.equal(homeStart(items, status), 0);
+});
+
+test("with credit, there is no Add credit row and Auto is picked", () => {
+  const status = { state: "ok", credit: 4.2 };
+  const items = homeItems(status);
+  assert.ok(!items.some((i) => i.command === "topup"));
+  assert.equal(items[homeStart(items, status)].mode, "auto");
+});
+
+test("with no key, the screen starts on Sign up", () => {
+  const status = { state: "no-key" };
+  const items = homeItems(status);
+  assert.equal(items[homeStart(items, status)].command, "signup");
+});
+
+test("signing up, logging in and adding credit come back to the home screen", () => {
+  for (const c of ["signup", "login", "topup"]) assert.ok(reopensHome(c), c);
+  for (const c of ["code", "quit", "help", "claude"]) assert.ok(!reopensHome(c), c);
+});
+
+test("outOfCredit spots a payment refusal, and nothing else", () => {
+  assert.ok(outOfCredit(402, ""));
+  assert.ok(outOfCredit(400, JSON.stringify({ error: { message: "Insufficient balance for this request" } })));
+  assert.ok(outOfCredit(403, "not enough credit"));
+  assert.ok(!outOfCredit(401, "invalid api key"));
+  assert.ok(!outOfCredit(400, "model not found"));
+});
+
+test("a turn on an account with no credit says how to add some", async () => {
+  const server = createServer((req, res) => {
+    req.resume();
+    res.writeHead(402, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: { code: "payment_required", message: "Insufficient credit" } }));
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    await assert.rejects(
+      agentTurn({
+        base,
+        key: "inf_" + "1".repeat(32),
+        messages: [{ role: "user", content: "hi" }],
+        mode: "low",
+        picks: {},
+        ctx: { root: mkdtempSync(tmpdir() + "/plus-nu-"), approve: async () => "no" },
+        io: { write: () => {} },
+      }),
+      (err) => /no credit/i.test(err.message) && /topup 10/.test(err.message),
+    );
+  } finally {
+    server.close();
+  }
+});

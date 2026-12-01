@@ -28,7 +28,7 @@ const CONFIG_FILE = join(CONFIG_DIR, "config.json");
 // an earlier login keeps working; new saves go to CONFIG_FILE.
 const OLD_CONFIG_FILE = join(homedir(), ".surplusminus", "config.json");
 const DEFAULT_MODEL = "gpt-4o-mini";
-const VERSION = "0.9.3"; // kept equal to package.json by a test
+const VERSION = "0.9.4"; // kept equal to package.json by a test
 // What `-m auto` means: a cheap open-weight model. Surplus exposes no
 // "official" or compliance flag on its offers, so there is nothing to filter
 // on; Surplus itself picks the cheapest healthy seller for the model.
@@ -195,6 +195,17 @@ async function api(path, key = apiKey(), body, timeoutMs) {
   return res.json();
 }
 
+// A refusal because the account has no money in it. Surplus may say so with
+// 402, or in words with another status.
+export function outOfCredit(status, bodyText = "") {
+  if (status === 402) return true;
+  if (status === 401) return false;
+  return /insufficient|not enough|no credit|out of credit|payment required/i.test(bodyText) && /credit|balance|fund|payment/i.test(bodyText);
+}
+
+const NO_CREDIT = () =>
+  `No credit on this account yet. Add some with: ${NAME} topup 10   (card, $10 minimum), then run ${NAME} again.`;
+
 // What a router said when it refused a request: its status, its error code
 // and its message, without the surrounding JSON. Routers explain themselves
 // in the body, and a bare "404" hides the reason.
@@ -322,7 +333,7 @@ async function signup(flags) {
 
   console.log(`Account created. Key and wallet saved to ${CONFIG_FILE}`);
   console.log("Back that file up: the wallet in it is the only way back into this account.");
-  console.log(`Next:  ${NAME} topup 10`);
+  if (!flags.fromHome) console.log(`Next:  ${NAME} topup 10`);
 }
 
 // Add credit. With an amount: a card payment through Stripe, finished in
@@ -663,7 +674,9 @@ async function ask(prompt, flags) { // prompt may gain piped text below
       }),
     });
     if (!res.ok) {
-      const message = `Surplus refused the request (${refusal(res.status, await res.text())})`;
+      const body = await res.text();
+      if (outOfCredit(res.status, body)) fail(NO_CREDIT());
+      const message = `Surplus refused the request (${refusal(res.status, body)})`;
       if (res.status >= 500) throw retryable(message);
       fail(message);
     }
@@ -1916,7 +1929,11 @@ async function agentStep({ base, key, messages, model, effort, io }) {
     delete body.reasoning_effort;
     res = await post(body);
   }
-  if (!res.ok) fail(`Surplus refused the request (${refusal(res.status, await res.text())})`);
+  if (!res.ok) {
+    const body = await res.text();
+    if (outOfCredit(res.status, body)) fail(NO_CREDIT());
+    fail(`Surplus refused the request (${refusal(res.status, body)})`);
+  }
 
   let text = "";
   let usage = null;
@@ -2115,8 +2132,22 @@ export const HOME_ITEMS = [
 /** The list for this account: sign up and log in first when there is no working key. */
 export function homeItems(status) {
   const keyed = status.state === "ok" || status.state === "offline";
-  return HOME_ITEMS.filter((item) => (keyed ? !item.onlyWithoutKey : true));
+  const items = HOME_ITEMS.filter((item) => (keyed ? !item.onlyWithoutKey : true));
+  if (status.state === "ok" && typeof status.credit === "number" && status.credit <= 0) {
+    return [{ command: "topup", label: "Add credit", hint: "your account has $0: $10 by card, in your browser", needsKey: false }, ...items];
+  }
+  return items;
 }
+
+/** Where the cursor starts: Add credit or Sign up when that comes first, else Auto. */
+export function homeStart(items, status) {
+  if (status.state !== "ok" || items[0]?.command === "topup") return 0;
+  const auto = items.findIndex((i) => i.mode === "auto");
+  return auto < 0 ? 0 : auto;
+}
+
+/** After these, the home screen opens again, so the next step is one key away. */
+export const reopensHome = (command) => ["signup", "login", "topup"].includes(command);
 
 /** One key press. Returns the new selection, and whether to choose or quit. */
 export function homeKey(key, selected, count) {
@@ -2164,8 +2195,7 @@ export function homeScreen({ status, items, selected, version, color }) {
 
   const account = {
     ok: () =>
-      `credit ${bold(usd(status.credit))}  ${dim("·")}  ${green(`saved ${usd(status.saved)} (${status.savedPct}%)`)}  ${dim(`over ${status.requests} requests`)}` +
-      (status.credit > 0 ? "" : `  ${dim(`add credit: ${NAME} topup 10`)}`),
+      `credit ${bold(usd(status.credit))}  ${dim("·")}  ${green(`saved ${usd(status.saved)} (${status.savedPct}%)`)}  ${dim(`over ${status.requests} requests`)}`,
     "no-key": () => `no key yet: sign up, or log in with a key you have`,
     refused: () => `your key was refused by Surplus: log in with a working one`,
     offline: () => `could not reach Surplus just now: launching still works`,
@@ -2241,8 +2271,7 @@ async function home() {
   out.write("\r\x1b[2K");
 
   const items = homeItems(status);
-  let selected = items.findIndex((i) => i.mode === "auto");
-  if (selected < 0 || status.state !== "ok") selected = 0;
+  let selected = homeStart(items, status);
   let drawn = 0;
   const draw = () => {
     if (drawn) out.write(`\x1b[${drawn}A\x1b[0J`);
@@ -2254,6 +2283,7 @@ async function home() {
   const chosen = await new Promise((done) => {
     emitKeypressEvents(process.stdin);
     process.stdin.setRawMode(true);
+    process.stdin.resume(); // a step before (sign up, a payment) may have paused it
     out.write("\x1b[?25l"); // hide the cursor while picking
     const finish = (item) => {
       process.stdin.off("keypress", onKey);
@@ -2278,8 +2308,13 @@ async function home() {
   const c = chosen.command;
   if (c === "code") return agent(chosen.mode, "");
   if (LAUNCHERS.includes(c)) return run(c, []);
-  if (c === "signup") return signup({});
-  if (c === "login") return login({});
+  if (reopensHome(c)) {
+    if (c === "signup") await signup({ fromHome: true });
+    if (c === "login") await login({});
+    if (c === "topup") await topup(10, {});
+    console.log("");
+    return home();
+  }
   if (c === "logs") return logs({});
   if (c === "savings") return savings({});
   if (c === "models") return models({});
