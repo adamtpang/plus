@@ -69,3 +69,14 @@ test("a turn on an account with no credit says how to add some", async () => {
     server.close();
   }
 });
+
+test("the credit estimate counts Stripe's invoice fee too, up to its cap", async () => {
+  const { creditEstimate } = await import("./plus.mjs");
+  const bal = { stripe_fee_bps: 290, stripe_fee_fixed_micro: "300000", stripe_invoice_fee_bps: 40, stripe_invoice_fee_max_micro: "2000000" };
+  // The real top-up on 1 December 2026: $10 by card credited $9.37.
+  assert.equal(creditEstimate(10, bal).toFixed(2), "9.37");
+  // $2000: 0.4% would be $8, but the invoice fee stops at $2.
+  assert.equal(creditEstimate(2000, bal).toFixed(2), "1939.70");
+  // An account whose reply has no invoice fee is worked out as before.
+  assert.equal(creditEstimate(50, { stripe_fee_bps: 290, stripe_fee_fixed_micro: "300000" }).toFixed(2), "48.25");
+});

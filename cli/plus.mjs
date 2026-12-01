@@ -28,7 +28,7 @@ const CONFIG_FILE = join(CONFIG_DIR, "config.json");
 // an earlier login keeps working; new saves go to CONFIG_FILE.
 const OLD_CONFIG_FILE = join(homedir(), ".surplusminus", "config.json");
 const DEFAULT_MODEL = "gpt-4o-mini";
-const VERSION = "0.9.4"; // kept equal to package.json by a test
+const VERSION = "0.9.5"; // kept equal to package.json by a test
 // What `-m auto` means: a cheap open-weight model. Surplus exposes no
 // "official" or compliance flag on its offers, so there is nothing to filter
 // on; Surplus itself picks the cheapest healthy seller for the model.
@@ -259,8 +259,11 @@ export function findText(reply, start) {
 // What a card top-up will roughly add, after Stripe's fee. Only an estimate:
 // Surplus credits the real fee, which is known once the charge lands.
 export function creditEstimate(amountUsd, bal) {
-  const fee = (amountUsd * (bal.stripe_fee_bps ?? 0)) / 10_000 + dollars(bal.stripe_fee_fixed_micro);
-  return amountUsd - fee;
+  const card = (amountUsd * (bal.stripe_fee_bps ?? 0)) / 10_000 + dollars(bal.stripe_fee_fixed_micro);
+  // Stripe also charges for the invoice: a small share of the amount, up to a cap.
+  const share = (amountUsd * (bal.stripe_invoice_fee_bps ?? 0)) / 10_000;
+  const cap = bal.stripe_invoice_fee_max_micro == null ? Infinity : dollars(bal.stripe_invoice_fee_max_micro);
+  return amountUsd - card - Math.min(share, cap);
 }
 
 function openInBrowser(url) {
@@ -353,7 +356,7 @@ async function topup(amount, flags) {
 
   console.log(`Balance now     ${usd(dollars(bal.credit_balance_usdc))}`);
   console.log(`Card charge     ${usd(amountUsd)}`);
-  console.log(`Credit added    about ${usd(creditEstimate(amountUsd, bal))}, after Stripe's fee`);
+  console.log(`Credit added    about ${usd(creditEstimate(amountUsd, bal))}, after Stripe's fees`);
   console.log("The exact fee is set when the card is charged. Card credit can be spent, not withdrawn.\n");
   if (!flags.yes && !(await confirm("Make the payment link?"))) return console.log("Stopped. Nothing was charged.");
 
