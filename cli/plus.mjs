@@ -28,7 +28,7 @@ const CONFIG_FILE = join(CONFIG_DIR, "config.json");
 // an earlier login keeps working; new saves go to CONFIG_FILE.
 const OLD_CONFIG_FILE = join(homedir(), ".surplusminus", "config.json");
 const DEFAULT_MODEL = "gpt-4o-mini";
-const VERSION = "0.9.5"; // kept equal to package.json by a test
+const VERSION = "0.9.6"; // kept equal to package.json by a test
 // What `-m auto` means: a cheap open-weight model. Surplus exposes no
 // "official" or compliance flag on its offers, so there is nothing to filter
 // on; Surplus itself picks the cheapest healthy seller for the model.
@@ -2188,8 +2188,29 @@ async function accountStatus(key, base) {
   }
 }
 
-/** The screen as text. `color` adds plus red and dim greys. */
-export function homeScreen({ status, items, selected, version, color }) {
+// Cut a line to fit `width` columns. Colour codes take no room on screen, so
+// they are copied across without being counted.
+export function clipLine(line, width) {
+  let out = "";
+  let seen = 0;
+  for (const part of line.split(/(\x1b\[[0-9;?]*[A-Za-z])/)) {
+    if (part.startsWith("\x1b[")) out += part;
+    else {
+      out += part.slice(0, Math.max(0, width - seen));
+      seen += part.length;
+    }
+  }
+  if (seen <= width) return line;
+  return line.includes("\x1b[") ? out + "\x1b[0m" : out;
+}
+
+/**
+ * The screen as text. `color` adds plus red and dim greys. `columns` and
+ * `rows` are the terminal's size: lines are cut to fit, and a short terminal
+ * shows only the rows around the selected one. A screen that wraps or runs off
+ * the top cannot be redrawn in place, and leaves stray copies behind.
+ */
+export function homeScreen({ status, items, selected, version, color, columns, rows }) {
   const paint = (code, s) => (color ? `\x1b[${code}m${s}\x1b[0m` : s);
   const red = (s) => paint("1;31", s);
   const dim = (s) => paint("2", s);
@@ -2227,17 +2248,25 @@ export function homeScreen({ status, items, selected, version, color }) {
     return row.trimEnd();
   });
 
+  // Eight lines are not menu rows: the header, the hints and the cursor's own.
+  const room = rows ? Math.max(3, rows - 8) : lines.length;
+  const first = Math.max(0, Math.min(selected - Math.floor(room / 2), lines.length - room));
+  const shown = lines.slice(first, first + room);
+  const fit = (l) => (columns ? clipLine(l, columns - 1) : l);
+
   return [
     "",
     `  ${color ? "\x1b[41;97;1m + \x1b[0m" : "[+]"} ${bold("plus")} ${dim(version)}  ${dim("unofficial CLI for Surplus Intelligence")}`,
     `  ${account}`,
     "",
     `  ${dim("Pick Auto, or one tier for the whole session. Then you are coding.")}`,
-    ...lines.map((l) => `  ${l}`),
+    ...shown.map((l) => `  ${l}`),
     "",
-    `  ${dim("arrows or 1-9 to pick, Enter to start, q to quit")}`,
+    `  ${dim(shown.length < lines.length ? "arrows for more rows, 1-9 to pick, Enter to start, q to quit" : "arrows or 1-9 to pick, Enter to start, q to quit")}`,
     "",
-  ].join("\n");
+  ]
+    .map(fit)
+    .join("\n");
 }
 
 // Is an older plus earlier on the PATH than the one running? Returns that
@@ -2278,7 +2307,7 @@ async function home() {
   let drawn = 0;
   const draw = () => {
     if (drawn) out.write(`\x1b[${drawn}A\x1b[0J`);
-    const screen = homeScreen({ status, items, selected, version: VERSION, color });
+    const screen = homeScreen({ status, items, selected, version: VERSION, color, columns: out.columns, rows: out.rows });
     out.write(screen);
     drawn = screen.split("\n").length - 1;
   };

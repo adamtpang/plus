@@ -80,3 +80,30 @@ test("the credit estimate counts Stripe's invoice fee too, up to its cap", async
   // An account whose reply has no invoice fee is worked out as before.
   assert.equal(creditEstimate(50, { stripe_fee_bps: 290, stripe_fee_fixed_micro: "300000" }).toFixed(2), "48.25");
 });
+
+import { homeScreen } from "./plus.mjs";
+
+const visible = (s) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+const manyItems = Array.from({ length: 17 }, (_, i) => ({ command: "x" + i, label: "Item " + i, hint: "a long hint ".repeat(12) }));
+const okStatus = { state: "ok", credit: 5, saved: 0, savedPct: 0, requests: 0 };
+
+test("the home screen never draws a line wider than the terminal", () => {
+  for (const color of [true, false]) {
+    const screen = homeScreen({ status: okStatus, items: manyItems, selected: 0, version: "1", color, columns: 60 });
+    for (const line of screen.split("\n")) assert.ok(visible(line).length < 60, `too wide: ${visible(line).length}`);
+    // With colour off, a cut line must not gain a colour code.
+    if (!color) assert.equal(screen, visible(screen));
+  }
+});
+
+test("the home screen fits a short terminal and keeps the selected row in view", () => {
+  const screen = homeScreen({ status: okStatus, items: manyItems, selected: 15, version: "1", color: false, rows: 14 });
+  assert.ok(screen.split("\n").length <= 14, `too tall: ${screen.split("\n").length}`);
+  assert.match(screen, /> .*Item 15/);
+  assert.doesNotMatch(screen, /Item 0  /);
+});
+
+test("with room to spare the home screen shows every row", () => {
+  const screen = homeScreen({ status: okStatus, items: manyItems, selected: 0, version: "1", color: false, rows: 60, columns: 400 });
+  for (let i = 0; i < 17; i++) assert.match(screen, new RegExp(`Item ${i}  `));
+});

@@ -306,7 +306,7 @@ export default function Home() {
           band
           label="All commands"
           title="Small enough to read in one sitting."
-          text="One JavaScript file, no dependencies, 113 tests that run on Windows, Mac and Linux."
+          text="One JavaScript file, no dependencies, 123 tests that run on Windows, Mac and Linux."
         >
           <ol className="border-t border-border">
             {allCommands.map((c, i) => (
